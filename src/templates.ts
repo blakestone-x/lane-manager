@@ -5,8 +5,6 @@ import { LaneTemplate } from './types.js';
 
 const TEMPLATES_FILE = path.join(os.homedir(), '.lane-manager', 'templates.json');
 
-let cached: LaneTemplate[] | null = null;
-
 export function templatesPath(): string {
   return TEMPLATES_FILE;
 }
@@ -14,17 +12,27 @@ export function templatesPath(): string {
 /**
  * Loads user-defined lane templates from ~/.lane-manager/templates.json.
  * The file is a JSON array of objects: { name, cwd, systemPrompt?, description? }.
- * Missing or malformed files yield an empty list.
+ * Read on each /templates or /new --template, not on every render.
+ * This keeps long-running sessions current without a watcher or stale prompts.
  */
 export function loadTemplates(): LaneTemplate[] {
-  if (cached) return cached;
+  let raw: string;
   try {
-    const parsed = JSON.parse(readFileSync(TEMPLATES_FILE, 'utf-8'));
-    cached = Array.isArray(parsed) ? parsed.filter(isTemplate).map(normalize) : [];
-  } catch {
-    cached = [];
+    raw = readFileSync(TEMPLATES_FILE, 'utf-8');
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return [];
+    throw new Error(`Could not read ${TEMPLATES_FILE}`);
   }
-  return cached;
+
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw.replace(/^\uFEFF/, ''));
+  } catch {
+    // JSON.parse errors can contain fragments of a template's system prompt.
+    throw new Error(`Invalid JSON in ${TEMPLATES_FILE}`);
+  }
+  if (!Array.isArray(parsed)) throw new Error(`Expected an array in ${TEMPLATES_FILE}`);
+  return parsed.filter(isTemplate).map(normalize);
 }
 
 function isTemplate(t: any): t is LaneTemplate {

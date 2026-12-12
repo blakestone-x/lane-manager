@@ -131,6 +131,10 @@ Templates are user-defined shortcuts for lanes you spawn often. Put a JSON array
 
 `name` and `cwd` are required; `systemPrompt` and `description` are optional. `~` expands to your home directory. Then `/new work --template api` starts a lane in that repo with that system prompt.
 
+Edit the file while Lane Manager is running. Both `/templates` and
+`/new <name> --template <template>` read it again on each use. Existing
+lanes keep their original settings.
+
 ## Example
 
 Spin up a research lane and an implementation lane on different repos:

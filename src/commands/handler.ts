@@ -137,7 +137,12 @@ function cmdStatus(manager: LaneManager): CommandResult {
 }
 
 function cmdTemplates(): CommandResult {
-  const templates = loadTemplates();
+  let templates;
+  try {
+    templates = loadTemplates();
+  } catch (err) {
+    return { ok: false, message: err instanceof Error ? err.message : 'Could not load templates' };
+  }
   if (templates.length === 0) {
     return {
       ok: true,
