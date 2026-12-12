@@ -1,4 +1,4 @@
-import { readFileSync } from 'fs';
+import { readFileSync, statSync } from 'fs';
 import path from 'path';
 import os from 'os';
 import { LaneTemplate } from './types.js';
@@ -33,6 +33,30 @@ export function loadTemplates(): LaneTemplate[] {
   }
   if (!Array.isArray(parsed)) throw new Error(`Expected an array in ${TEMPLATES_FILE}`);
   return parsed.filter(isTemplate).map(normalize);
+}
+
+/** Inspect the default working directory without creating a lane or exposing its prompt. */
+export function checkTemplate(name: string): { cwd: string; hasPrompt: boolean } {
+  const matches = loadTemplates().filter(t => t.name === name);
+  if (!matches.length) throw new Error(`No valid template "${name}" in ${templatesPath()}`);
+  if (matches.length > 1) throw new Error(`Duplicate template "${name}" in ${templatesPath()}`);
+  const template = matches[0];
+  if (template.systemPrompt !== undefined && typeof template.systemPrompt !== 'string') {
+    throw new Error(`Template "${name}" needs a string systemPrompt or no systemPrompt`);
+  }
+
+  const cwd = path.resolve(template.cwd);
+  let directory: boolean;
+  try {
+    directory = statSync(cwd).isDirectory();
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === 'ENOENT') {
+      throw new Error(`Template directory does not exist: ${cwd}`);
+    }
+    throw new Error(`Cannot inspect template directory: ${cwd}`);
+  }
+  if (!directory) throw new Error(`Template path is not a directory: ${cwd}`);
+  return { cwd, hasPrompt: Boolean(template.systemPrompt) };
 }
 
 function isTemplate(t: any): t is LaneTemplate {

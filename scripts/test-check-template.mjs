@@ -1,0 +1,71 @@
+// Compiled CLI, synthetic home and working tree. No credentials or agent session.
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+
+function fixture(t) {
+  const home = mkdtempSync(join(tmpdir(), 'lm-check-'));
+  t.after(() => rmSync(home, { recursive: true, force: true }));
+  const cwd = join(home, 'projects');
+  mkdirSync(cwd);
+  const config = join(home, '.lane-manager');
+  const write = data => {
+    mkdirSync(config, { recursive: true });
+    writeFileSync(join(config, 'templates.json'), data);
+  };
+  const cli = fileURLToPath(new URL('../dist/index.js', import.meta.url));
+  const check = (...args) => {
+    const result = spawnSync(process.execPath, [cli, '--check-template', 'docs', ...args], {
+      cwd, encoding: 'utf8', timeout: 5000, env: { HOME: home, USERPROFILE: home },
+    });
+    assert.equal(existsSync(join(config, 'lanes')), false);
+    assert.doesNotMatch(result.stdout + result.stderr, /PROMPT_SENTINEL/);
+    return result;
+  };
+  return { home, cwd, config, write, check };
+}
+
+test('template check resolves home and relative paths without printing prompts', t => {
+  const { home, cwd, write, check } = fixture(t);
+  mkdirSync(join(cwd, 'docs site'));
+  write(JSON.stringify([{ name: 'docs', cwd: '~/projects', systemPrompt: 'PROMPT_SENTINEL' }]));
+  const fromHome = check();
+  assert.equal(fromHome.status, 0, fromHome.stderr);
+  assert.ok(fromHome.stdout.includes(join(home, 'projects')));
+  assert.match(fromHome.stdout, /System prompt: yes/);
+  write(JSON.stringify([{ name: 'docs', cwd: 'docs site' }]));
+  const relative = check();
+  assert.equal(relative.status, 0, relative.stderr);
+  assert.ok(relative.stdout.includes(join(cwd, 'docs site')));
+  assert.match(relative.stdout, /System prompt: no/);
+});
+
+test('missing, invalid and ambiguous templates never open the UI', t => {
+  const { config, write, check } = fixture(t);
+  const missing = check();
+  assert.equal(missing.status, 1);
+  assert.match(missing.stderr, /templates.json/);
+  assert.equal(existsSync(config), false);
+  write('[{"systemPrompt":"PROMPT_SENTINEL",');
+  assert.match(check().stderr, /Invalid JSON/);
+  write(JSON.stringify([{ name: 'docs', cwd: '.' }, { name: 'docs', cwd: '~' }]));
+  assert.match(check().stderr, /Duplicate template/);
+  write(JSON.stringify([{ name: 'docs', cwd: '.', systemPrompt: ['PROMPT_SENTINEL'] }]));
+  assert.match(check().stderr, /string systemPrompt/);
+  write(JSON.stringify([{ name: 'docs', cwd: '.' }]));
+  assert.equal(check('--list').status, 1);
+});
+
+test('template check distinguishes a missing directory from a file', t => {
+  const { cwd, write, check } = fixture(t);
+  write(JSON.stringify([{ name: 'docs', cwd: 'missing' }]));
+  assert.equal(check().status, 1);
+  assert.match(check().stderr, /does not exist/);
+  assert.equal(existsSync(join(cwd, 'missing')), false);
+  writeFileSync(join(cwd, 'missing'), 'ordinary file');
+  assert.match(check().stderr, /not a directory/);
+});

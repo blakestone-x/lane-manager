@@ -10,6 +10,7 @@ async function main() {
     .version('0.2.0')
     .option('-m, --model <model>', 'default model alias for new lanes (sonnet, opus, etc.)')
     .option('--no-restore', 'do not auto-restore saved lanes')
+    .option('--check-template <name>', 'check a template and its directory without starting any lanes')
     .option('--list', 'list saved lanes and exit')
     .option('--json', 'print saved lane metadata as JSON (requires --list)')
     .option('--claude-bin <path>', 'run a specific Claude Code executable instead of the SDK bundled runtime')
@@ -18,6 +19,18 @@ async function main() {
   const opts = program.opts();
 
   if (opts.json && !opts.list) program.error('--json requires --list');
+
+  if (opts.checkTemplate !== undefined) {
+    if (opts.list) program.error('--check-template cannot be combined with --list');
+    const { checkTemplate } = await import('./templates.js');
+    try {
+      const { cwd, hasPrompt } = checkTemplate(opts.checkTemplate);
+      console.log(`Directory: ${cwd}\nSystem prompt: ${hasPrompt ? 'yes' : 'no'}`);
+    } catch (err) {
+      program.error(err instanceof Error ? err.message : 'Could not check template');
+    }
+    return;
+  }
 
   if (opts.claudeBin) {
     process.env.CLAUDE_BIN = opts.claudeBin;

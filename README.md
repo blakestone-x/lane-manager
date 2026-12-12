@@ -53,6 +53,7 @@ lm                    # launch the TUI
 lm --help             # options
 lm --list             # show saved lanes and exit
 lm --list --json      # inspect saved metadata without starting agents
+lm --check-template api  # confirm the template directory without starting a lane
 lm --model opus       # override default model alias for new lanes
 ```
 
@@ -131,6 +132,13 @@ Templates are user-defined shortcuts for lanes you spawn often. Put a JSON array
 
 `name` and `cwd` are required; `systemPrompt` and `description` are optional. `~` expands to your home directory. Then `/new work --template api` starts a lane in that repo with that system prompt.
 
+Before starting a lane, run `lm --check-template api` from the directory where
+you plan to launch Lane Manager. It shows the resolved directory and whether a
+system prompt is set, without printing the prompt. No lanes start or resume.
+Relative paths resolve from the launch directory. The check exits nonzero for
+a missing or duplicate template, a non-string prompt, or a missing or unusable
+directory path. It doesn't test agent access or write permissions.
+
 Edit the file while Lane Manager is running. Both `/templates` and
 `/new <name> --template <template>` read it again on each use. Existing
 lanes keep their original settings.
@@ -175,7 +183,7 @@ Bridge a finding:
 
 ## Testing
 
-Run the offline inventory tests with `npm run build && node --test scripts/test-list.mjs`.
+Run the offline tests with `npm run build && node --test scripts/test-list.mjs scripts/test-templates.mjs scripts/test-check-template.mjs`.
 They use synthetic saved lanes in temporary home directories.
 
 Two live smoke tests exercise the session layer end to end and spend real tokens:
