@@ -52,6 +52,7 @@ Once linked:
 lm                    # launch the TUI
 lm --help             # options
 lm --list             # show saved lanes and exit
+lm --list --usage     # review saved token and cost counters per lane
 lm --list --json      # inspect saved metadata without starting agents
 lm --check-template api  # confirm the template directory without starting a lane
 lm --model opus       # override default model alias for new lanes
@@ -62,6 +63,12 @@ lm --model opus       # override default model alias for new lanes
 This is the saved restore plan, not a live status check or proof the session
 still exists. Unreadable files and records missing basic lane metadata count
 toward `skipped`. Neither list mode creates storage or starts an agent.
+
+Add `--usage` to either list mode to compare saved counters before restoring.
+`lm --list --usage --json` adds a `usage` object to each lane with `input`,
+`output`, `cacheRead`, `cacheWrite` (tokens) and `costUsd`. Missing or invalid
+counters appear as `?` in text and `null` in JSON. These are local snapshots
+of Lane Manager’s counters, not live usage, remaining credits or a bill.
 
 Without the link:
 

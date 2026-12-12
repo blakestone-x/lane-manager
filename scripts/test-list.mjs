@@ -66,3 +66,39 @@ test('unreadable storage is not reported as an empty list', t => {
   assert.equal(result.status, 1);
   assert.equal(result.stdout, '');
 });
+
+test('usage displays only saved counters and distinguishes zero from unknown', t => {
+  const { dir, run } = fixture(t);
+  mkdirSync(dir, { recursive: true });
+  const complete = { input: 20, output: 0, cacheRead: 100, cacheWrite: 7, costUsd: 0.01234 };
+  for (const [id, tokens] of [
+    ['a', { ...complete, extra: 'hidden' }],
+    ['b', { input: -1, output: 'hidden', cacheRead: 1.5, costUsd: 0 }],
+    ['c', undefined],
+  ]) {
+    writeFileSync(join(dir, id + '.json'), JSON.stringify({
+      config: { id, name: id, cwd: '/demo', systemPrompt: 'hidden' }, tokens,
+    }));
+  }
+  const plain = run('--list', '--usage');
+  assert.equal(plain.status, 0, plain.stderr);
+  assert.match(plain.stdout, /in=20 out=0 cacheR=100 cacheW=7 cost=\$0\.0123/);
+  assert.match(plain.stdout, /in=\? out=\? cacheR=\? cacheW=\? cost=\$0\.0000/);
+  assert.doesNotMatch(plain.stdout, /hidden/);
+  const json = run('--list', '--usage', '--json');
+  assert.equal(json.status, 0, json.stderr);
+  assert.doesNotMatch(json.stdout, /hidden/);
+  const unknown = { input: null, output: null, cacheRead: null, cacheWrite: null, costUsd: null };
+  assert.deepEqual(JSON.parse(json.stdout).lanes.map(lane => lane.usage),
+    [complete, { ...unknown, costUsd: 0 }, unknown]);
+  assert.doesNotMatch(run('--list', '--json').stdout, /usage|costUsd/);
+});
+
+test('usage alone never launches a session or creates storage', t => {
+  const { dir, run } = fixture(t);
+  const result = run('--usage');
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /--usage requires --list/);
+  assert.equal(run('--list', '--usage').stdout.trim(), 'No saved lanes.');
+  assert.equal(existsSync(dir), false);
+});
