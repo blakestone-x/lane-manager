@@ -1,10 +1,6 @@
 #!/usr/bin/env node
-import React from 'react';
-import { render } from 'ink';
 import { Command } from 'commander';
-import { LaneManager } from './lane-manager.js';
-import { App } from './ui/app.js';
-import { getGlobalConfig, ensureConfigDir, listSavedLanes } from './config.js';
+import { getGlobalConfig, ensureConfigDir, scanSavedLanes } from './config.js';
 
 async function main() {
   const program = new Command();
@@ -15,18 +11,33 @@ async function main() {
     .option('-m, --model <model>', 'default model alias for new lanes (sonnet, opus, etc.)')
     .option('--no-restore', 'do not auto-restore saved lanes')
     .option('--list', 'list saved lanes and exit')
+    .option('--json', 'print saved lane metadata as JSON (requires --list)')
     .option('--claude-bin <path>', 'run a specific Claude Code executable instead of the SDK bundled runtime')
     .parse();
 
   const opts = program.opts();
+
+  if (opts.json && !opts.list) program.error('--json requires --list');
 
   if (opts.claudeBin) {
     process.env.CLAUDE_BIN = opts.claudeBin;
   }
 
   if (opts.list) {
-    const saved = await listSavedLanes();
-    if (saved.length === 0) {
+    const { lanes: saved, skipped } = await scanSavedLanes();
+    if (opts.json) {
+      // Explicit fields only: never include messages, prompts or session IDs.
+      const lanes = saved.map(({ config, lastActivity, sessionEstablished }) => ({
+        name: config.name,
+        cwd: config.cwd,
+        lastActivity: Number.isFinite(lastActivity) ? lastActivity : null,
+        restore: sessionEstablished === true && config.sessionId ? 'resume' : 'fresh',
+      }));
+      console.log(JSON.stringify({ lanes, skipped }));
+      return;
+    }
+    if (skipped) console.error(`Skipped ${skipped} unreadable or invalid lane file(s).`);
+    if (saved.length === 0 && !skipped) {
       console.log('No saved lanes.');
     } else {
       for (const p of saved) {
@@ -36,6 +47,11 @@ async function main() {
     return;
   }
 
+  // Listing saved metadata never needs the UI or agent runtime.
+  const { default: React } = await import('react');
+  const { render } = await import('ink');
+  const { LaneManager } = await import('./lane-manager.js');
+  const { App } = await import('./ui/app.js');
   const config = getGlobalConfig();
 
   await ensureConfigDir();

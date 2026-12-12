@@ -52,8 +52,15 @@ Once linked:
 lm                    # launch the TUI
 lm --help             # options
 lm --list             # show saved lanes and exit
+lm --list --json      # inspect saved metadata without starting agents
 lm --model opus       # override default model alias for new lanes
 ```
+
+`lm --list --json` returns `{lanes, skipped}`. Each lane includes `name`, `cwd`,
+`lastActivity` (Unix milliseconds or `null`), and `restore` (`resume` or `fresh`).
+This is the saved restore plan, not a live status check or proof the session
+still exists. Unreadable files and records missing basic lane metadata count
+toward `skipped`. Neither list mode creates storage or starts an agent.
 
 Without the link:
 
@@ -164,7 +171,10 @@ Bridge a finding:
 
 ## Testing
 
-There is no unit suite yet. Two live smoke tests exercise the session layer end to end and spend real tokens:
+Run the offline inventory tests with `npm run build && node --test scripts/test-list.mjs`.
+They use synthetic saved lanes in temporary home directories.
+
+Two live smoke tests exercise the session layer end to end and spend real tokens:
 
 ```bash
 npm run build

@@ -38,21 +38,40 @@ export async function loadLane(id: string): Promise<PersistedLane | null> {
   }
 }
 
+/** Read-only inventory. Missing storage is empty; other directory errors are not. */
+export async function scanSavedLanes(): Promise<{ lanes: PersistedLane[]; skipped: number }> {
+  let files: string[];
+  try {
+    files = await fs.readdir(LANES_DIR);
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return { lanes: [], skipped: 0 };
+    throw err;
+  }
+  const lanes: PersistedLane[] = [];
+  let skipped = 0;
+  for (const f of files.sort()) {
+    if (!f.endsWith('.json')) continue;
+    try {
+      const data = await fs.readFile(path.join(LANES_DIR, f), 'utf-8');
+      const lane = JSON.parse(data);
+      const config = lane?.config;
+      if (typeof config?.id !== 'string' || typeof config.name !== 'string' ||
+          typeof config.cwd !== 'string') {
+        skipped++;
+        continue;
+      }
+      lanes.push(lane);
+    } catch {
+      skipped++;
+    }
+  }
+  return { lanes, skipped };
+}
+
 export async function listSavedLanes(): Promise<PersistedLane[]> {
   await ensureConfigDir();
   try {
-    const files = await fs.readdir(LANES_DIR);
-    const lanes: PersistedLane[] = [];
-    for (const f of files) {
-      if (!f.endsWith('.json')) continue;
-      try {
-        const data = await fs.readFile(path.join(LANES_DIR, f), 'utf-8');
-        lanes.push(JSON.parse(data));
-      } catch {
-        // skip malformed
-      }
-    }
-    return lanes;
+    return (await scanSavedLanes()).lanes;
   } catch {
     return [];
   }
