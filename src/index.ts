@@ -66,7 +66,7 @@ async function main() {
       console.log(JSON.stringify({ lanes, skipped }));
       return;
     }
-    if (skipped) console.error(`Skipped ${skipped} unreadable or invalid lane file(s).`);
+    if (skipped) console.error(`Skipped ${skipped} unreadable, invalid or duplicate lane file(s).`);
     if (saved.length === 0 && !skipped) {
       console.log('No saved lanes.');
     } else {

@@ -48,6 +48,9 @@ export async function scanSavedLanes(): Promise<{ lanes: PersistedLane[]; skippe
     throw err;
   }
   const lanes: PersistedLane[] = [];
+  // restoreAll keeps the first valid save per ID in sorted filename order.
+  // A copy must not add another lane (or its usage) to the restore plan.
+  const seen = new Set<string>();
   let skipped = 0;
   for (const f of files.sort()) {
     if (!f.endsWith('.json')) continue;
@@ -56,10 +59,11 @@ export async function scanSavedLanes(): Promise<{ lanes: PersistedLane[]; skippe
       const lane = JSON.parse(data);
       const config = lane?.config;
       if (typeof config?.id !== 'string' || typeof config.name !== 'string' ||
-          typeof config.cwd !== 'string') {
+          typeof config.cwd !== 'string' || seen.has(config.id)) {
         skipped++;
         continue;
       }
+      seen.add(config.id);
       lanes.push(lane);
     } catch {
       skipped++;

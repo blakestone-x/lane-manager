@@ -102,3 +102,29 @@ test('usage alone never launches a session or creates storage', t => {
   assert.equal(run('--list', '--usage').stdout.trim(), 'No saved lanes.');
   assert.equal(existsSync(dir), false);
 });
+
+test('copied saves count once by lane ID, using the same file order as restore', t => {
+  const { dir, run } = fixture(t);
+  mkdirSync(dir, { recursive: true });
+  for (const [file, id, cwd, input] of [
+    ['z-copy', 'a', '/duplicate', 999],
+    ['b', 'b', '/second', 23],
+    ['a', 'a', '/first', 42],
+  ]) {
+    writeFileSync(join(dir, file + '.json'), JSON.stringify({
+      config: { id, name: 'Review', cwd }, tokens: { input },
+    }));
+  }
+  // An unreadable record must not claim the ID of a later valid save.
+  writeFileSync(join(dir, '0.json'), JSON.stringify({ config: { id: 'a' } }));
+  const plain = run('--list', '--usage');
+  assert.equal(plain.status, 0, plain.stderr);
+  assert.doesNotMatch(plain.stdout, /duplicate|999/);
+  assert.match(plain.stderr, /Skipped 2.*duplicate/);
+  const json = run('--list', '--usage', '--json');
+  assert.equal(json.status, 0, json.stderr);
+  const { lanes, skipped } = JSON.parse(json.stdout);
+  assert.equal(skipped, 2);
+  assert.deepEqual(lanes.map(l => [l.name, l.cwd, l.usage.input]),
+    [['Review', '/first', 42], ['Review', '/second', 23]]);
+});
