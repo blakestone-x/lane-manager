@@ -91,7 +91,12 @@ Drops "Lane Manager.lnk" on your Desktop; double-click to launch via `scripts\la
 ### One-shot launchers
 
 - Windows: `scripts\launch.bat`
-- macOS/Linux: `scripts/launch.sh`
+- macOS/Linux: `bash scripts/launch.sh`
+
+From another project, use the full launcher path, for example
+`bash ~/code/lane-manager/scripts/launch.sh --check-template docs`.
+The launcher builds in the package directory if needed, but relative template
+paths and the default working directory use the folder you launched from.
 
 ## Using the UI
 

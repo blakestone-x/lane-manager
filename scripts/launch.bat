@@ -5,18 +5,21 @@ REM No API key needed: lanes authenticate through your Claude Code login.
 
 setlocal
 
-REM Move to the repo root (parent of scripts/)
-cd /d "%~dp0.."
-
-REM Build if dist missing
-if not exist "dist\index.js" (
+REM Only the build runs in the package. Relative lane paths use the caller's directory.
+if not exist "%~dp0..\dist\index.js" (
+  pushd "%~dp0.." || exit /b 1
   echo Building...
-  call npm install --silent
-  call npm run build --silent
+  call npm install --silent && call npm run build --silent
+  if errorlevel 1 (
+    popd
+    exit /b 1
+  )
+  popd
 )
 
-REM Launch
-node dist\index.js %*
+node "%~dp0..\dist\index.js" %*
 
-REM Keep window open on error
-if errorlevel 1 pause
+REM Keep the desktop window open on error without hiding the exit status.
+set "result=%errorlevel%"
+if not "%result%"=="0" if "%~1"=="" pause
+exit /b %result%

@@ -4,11 +4,14 @@
 # (or ANTHROPIC_API_KEY if that's how your Claude Code is set up).
 set -e
 
-cd "$(dirname "$0")/.."
-
-if [ ! -f "dist/index.js" ]; then
-  npm install --silent
-  npm run build --silent
+# Build in the package, but resolve relative lane paths from the caller.
+root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+if [ ! -f "$root/dist/index.js" ]; then
+  (
+    cd "$root"
+    npm install --silent
+    npm run build --silent
+  )
 fi
 
-exec node dist/index.js "$@"
+exec node "$root/dist/index.js" "$@"

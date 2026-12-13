@@ -69,3 +69,31 @@ test('template check distinguishes a missing directory from a file', t => {
   writeFileSync(join(cwd, 'missing'), 'ordinary file');
   assert.match(check().stderr, /not a directory/);
 });
+
+test('the launcher checks relative templates from the calling directory', t => {
+  const { home, cwd, config, write, check } = fixture(t);
+  const windows = process.platform === 'win32';
+  const launcher = fileURLToPath(new URL(windows ? './launch.bat' : './launch.sh', import.meta.url));
+  // Never trigger the launcher's first-run npm install in an offline test.
+  assert.ok(existsSync(fileURLToPath(new URL('../dist/index.js', import.meta.url))));
+  const launch = () => spawnSync(windows ? 'cmd.exe' : 'bash', windows
+    ? ['/d', '/s', '/c', `""${launcher}" --check-template docs"`]
+    : [launcher, '--check-template', 'docs'], {
+    windowsVerbatimArguments: windows,
+    cwd, encoding: 'utf8', timeout: 5000,
+    env: { HOME: home, USERPROFILE: home, PATH: process.env.PATH, SystemRoot: process.env.SystemRoot },
+  });
+  mkdirSync(join(cwd, 'docs site'));
+  write(JSON.stringify([{ name: 'docs', cwd: 'docs site' }]));
+  const direct = check();
+  assert.equal(direct.status, 0, direct.stderr);
+  const result = launch();
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(result.stdout, direct.stdout);
+  // A directory in the package isn't proof it exists in the caller's project.
+  write(JSON.stringify([{ name: 'docs', cwd: 'dist' }]));
+  const missing = launch();
+  assert.equal(missing.status, 1);
+  assert.equal(missing.stderr, check().stderr);
+  assert.equal(existsSync(join(config, 'lanes')), false);
+});
