@@ -22,10 +22,28 @@ export async function ensureConfigDir(): Promise<void> {
   await fs.mkdir(LANES_DIR, { recursive: true });
 }
 
+// Activity saves are fire-and-forget. Order them with /kill for the same
+// lane, without blocking other lanes or letting one failed save stall removal.
+const pendingWrites = new Map<string, Promise<void>>();
+
+async function queueWrite(id: string, write: () => Promise<void>): Promise<void> {
+  const previous = pendingWrites.get(id) ?? Promise.resolve();
+  const current = previous.then(write, write);
+  pendingWrites.set(id, current);
+  try {
+    await current;
+  } finally {
+    if (pendingWrites.get(id) === current) pendingWrites.delete(id);
+  }
+}
+
 export async function saveLane(lane: PersistedLane): Promise<void> {
-  await ensureConfigDir();
-  const file = path.join(LANES_DIR, `${lane.config.id}.json`);
-  await fs.writeFile(file, JSON.stringify(lane, null, 2), 'utf-8');
+  const id = lane.config.id;
+  return queueWrite(id, async () => {
+    await ensureConfigDir();
+    const file = path.join(LANES_DIR, `${id}.json`);
+    await fs.writeFile(file, JSON.stringify(lane, null, 2), 'utf-8');
+  });
 }
 
 export async function loadLane(id: string): Promise<PersistedLane | null> {
@@ -83,7 +101,7 @@ export async function listSavedLanes(): Promise<PersistedLane[]> {
 
 export async function deleteSavedLane(id: string): Promise<void> {
   try {
-    await fs.unlink(path.join(LANES_DIR, `${id}.json`));
+    await queueWrite(id, () => fs.unlink(path.join(LANES_DIR, `${id}.json`)));
   } catch {
     // ignore
   }

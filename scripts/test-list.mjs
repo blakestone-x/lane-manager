@@ -12,11 +12,11 @@ function fixture(t) {
   t.after(() => rmSync(home, { recursive: true, force: true }));
   const dir = join(home, '.lane-manager', 'lanes');
   const cli = fileURLToPath(new URL('../dist/index.js', import.meta.url));
-  const run = (...args) => spawnSync(process.execPath, [cli, ...args], {
+  const node = (...args) => spawnSync(process.execPath, args, {
     cwd: home, encoding: 'utf8', timeout: 5000,
     env: { HOME: home, USERPROFILE: home },
   });
-  return { dir, run };
+  return { dir, node, run: (...args) => node(cli, ...args) };
 }
 
 test('empty lists do not create lane storage', t => {
@@ -127,4 +127,53 @@ test('copied saves count once by lane ID, using the same file order as restore',
   assert.equal(skipped, 2);
   assert.deepEqual(lanes.map(l => [l.name, l.cwd, l.usage.input]),
     [['Review', '/first', 42], ['Review', '/second', 23]]);
+});
+
+test('an in-flight autosave cannot bring a removed lane back into the restore plan', t => {
+  const { run, node } = fixture(t);
+  const config = new URL('../dist/config.js', import.meta.url).href;
+  // Same ordering as an activity event immediately followed by /kill.
+  const writer = node('--input-type=module', '-e', `
+    import { saveLane, deleteSavedLane } from ${JSON.stringify(config)};
+    const lane = id => ({ config: { id, name: id, cwd: '/demo' } });
+    await saveLane(lane('old'));
+    await Promise.all([
+      saveLane(lane('old')),
+      deleteSavedLane('old'),
+      saveLane(lane('keep')),
+    ]);
+  `);
+  assert.equal(writer.status, 0, writer.stderr);
+  const result = run('--list', '--json');
+  assert.equal(result.status, 0, result.stderr);
+  assert.deepEqual(JSON.parse(result.stdout), {
+    lanes: [{ name: 'keep', cwd: '/demo', lastActivity: null, restore: 'fresh' }],
+    skipped: 0,
+  });
+});
+
+test('a failed save still permits newer snapshots and removal', t => {
+  const { run, node } = fixture(t);
+  const config = new URL('../dist/config.js', import.meta.url).href;
+  const writer = node('--input-type=module', '-e', `
+    import assert from 'node:assert/strict';
+    import { saveLane, deleteSavedLane } from ${JSON.stringify(config)};
+    const lane = id => ({ config: { id, name: id, cwd: '/demo' } });
+    await saveLane(lane('old'));
+    const invalid = id => ({ ...lane(id), lastActivity: 1n });
+    await Promise.all([
+      assert.rejects(saveLane(invalid('old')), TypeError),
+      deleteSavedLane('old'),
+      assert.rejects(saveLane(invalid('keep')), TypeError),
+      saveLane({ ...lane('keep'), lastActivity: 1 }),
+      saveLane({ ...lane('keep'), lastActivity: 2 }),
+    ]);
+  `);
+  assert.equal(writer.status, 0, writer.stderr);
+  const result = run('--list', '--json');
+  assert.equal(result.status, 0, result.stderr);
+  assert.deepEqual(JSON.parse(result.stdout), {
+    lanes: [{ name: 'keep', cwd: '/demo', lastActivity: 2, restore: 'fresh' }],
+    skipped: 0,
+  });
 });
