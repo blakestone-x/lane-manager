@@ -126,6 +126,10 @@ paths and the default working directory use the folder you launched from.
 | `/help` | Show help |
 | `/quit` or `/exit` | Shut down all lanes and exit |
 
+In the command bar, put double quotes around a working directory with spaces:
+`/new docs "~/My Projects/docs"` or `/new docs "C:\Work Files\Docs" --model sonnet`.
+Backslashes are literal. Keep lane names to one word.
+
 ## Templates
 
 Templates are user-defined shortcuts for lanes you spawn often. Put a JSON array in `~/.lane-manager/templates.json`:
@@ -199,7 +203,7 @@ Bridge a finding:
 
 ## Testing
 
-Run the offline tests with `npm run build && node --test scripts/test-list.mjs scripts/test-templates.mjs scripts/test-check-template.mjs scripts/test-focus.mjs`.
+Run the offline tests with `npm run build && node --test scripts/test-list.mjs scripts/test-templates.mjs scripts/test-check-template.mjs scripts/test-focus.mjs scripts/test-new.mjs`.
 They use synthetic saved lanes in temporary home directories.
 
 Two live smoke tests exercise the session layer end to end and spend real tokens:

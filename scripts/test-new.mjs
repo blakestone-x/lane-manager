@@ -1,0 +1,38 @@
+// The command bar receives raw text, not arguments parsed by a shell.
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { handleCommand } from '../dist/commands/handler.js';
+
+function fixture() {
+  const created = [];
+  const manager = {
+    createLane(options) {
+      created.push(options);
+      return { ...options, sessionId: 'synthetic' };
+    },
+  };
+  return { created, run: input => handleCommand(input, manager) };
+}
+
+test('/new preserves a quoted working directory and surrounding options', async () => {
+  const { created, run } = fixture();
+  const windows = String.raw`C:\Work Files\Service  Notes`;
+  assert.equal((await run(`/new docs "${windows}" --model sonnet`)).ok, true);
+  assert.equal(created[0].cwd, windows);
+  assert.equal(created[0].model, 'sonnet');
+  assert.equal((await run('/new review -m opus "~/My Projects/docs"')).ok, true);
+  assert.equal(created[1].cwd, '~/My Projects/docs');
+  assert.equal(created[1].model, 'opus');
+  assert.equal((await run("/new test ./O'Brien")).ok, true);
+  assert.equal(created[2].cwd, "./O'Brien");
+});
+
+test('/new refuses ambiguous or unfinished paths before creating a lane', async () => {
+  const { created, run } = fixture();
+  for (const path of ['work folder', '"work folder', '"work"folder', '""', '"work" extra']) {
+    const result = await run('/new docs ' + path);
+    assert.equal(result.ok, false, path);
+    assert.match(result.message, /directory/i);
+  }
+  assert.deepEqual(created, []);
+});

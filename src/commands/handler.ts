@@ -17,7 +17,9 @@ export async function handleCommand(
 
   switch (cmd) {
     case 'new':
-      return cmdNew(args, manager);
+      // Keep quotes until we know a token is a directory, not an option.
+      // Backslashes in Windows paths are literal, not shell escapes.
+      return cmdNew(input.slice('/new'.length).match(/"[^"]*"(?=\s|$)|\S+/g) ?? [], manager);
     case 'switch':
     case 'focus':
       return cmdSwitch(args, manager);
@@ -52,6 +54,7 @@ function cmdNew(args: string[], manager: LaneManager): CommandResult {
     return { ok: false, message: 'Usage: /new <name> [cwd] [--template <name>] [--model <alias>] [--bypass]' };
   }
   const name = args[0];
+  if (name.includes('"')) return { ok: false, message: 'Use a single unquoted lane name.' };
   let cwd: string | undefined;
   let template: string | undefined;
   let model: string | undefined;
@@ -63,7 +66,13 @@ function cmdNew(args: string[], manager: LaneManager): CommandResult {
     else if (a === '--model' || a === '-m') model = args[++i];
     else if (a === '--bypass') bypass = true;
     else if (a === '--no-bypass') bypass = false;
-    else if (!cwd) cwd = a;
+    else {
+      const path = /^"([^"]+)"$/.exec(a)?.[1];
+      if (cwd !== undefined || (path === undefined && a.includes('"'))) {
+        return { ok: false, message: 'Use one directory. Quote paths with spaces: /new docs "My Project"' };
+      }
+      cwd = path ?? a;
+    }
   }
 
   try {
@@ -171,6 +180,7 @@ function cmdHelp(): CommandResult {
   const msg = `
 Commands:
   /new <name> [cwd] [--template <name>] [--model <alias>] [--bypass]   Spawn a new lane
+  /new docs "My Project"           Quote a working directory with spaces
   /switch <name>                   Focus a lane
   /list (or /ls)                   List all lanes
   /kill <name>                     Stop and remove a lane
