@@ -177,3 +177,35 @@ test('a failed save still permits newer snapshots and removal', t => {
     skipped: 0,
   });
 });
+
+test('broken transcripts cannot displace a usable copy or crash the restore pane', t => {
+  const { dir, run, node } = fixture(t);
+  mkdirSync(dir, { recursive: true });
+  const records = [
+    ['a', [null]],
+    ['b', { content: 'hidden' }],
+    ['c', [{ role: 'user', content: {} }]],
+    ['d', [{ role: 'tool', content: 'hidden', toolName: 42 }]],
+    ['e', [{ role: {}, content: 'hidden' }]],
+    ['usable', [{ role: 'user', content: 'hidden' }]],
+  ];
+  for (const [name, messages] of records) {
+    writeFileSync(join(dir, name + '.json'), JSON.stringify({
+      config: { id: name === 'usable' ? 'a' : name, name, cwd: '/demo' }, messages,
+    }));
+  }
+  const result = run('--list', '--json');
+  assert.equal(result.status, 0, result.stderr);
+  assert.deepEqual(JSON.parse(result.stdout), {
+    lanes: [{ name: 'usable', cwd: '/demo', lastActivity: null, restore: 'fresh' }],
+    skipped: 5,
+  });
+  const config = new URL('../dist/config.js', import.meta.url).href;
+  const restore = node('--input-type=module', '-e', `
+    import assert from 'node:assert/strict';
+    import { loadLane, listSavedLanes } from ${JSON.stringify(config)};
+    assert.equal(await loadLane('a'), null);
+    assert.deepEqual((await listSavedLanes()).map(lane => lane.config.name), ['usable']);
+  `);
+  assert.equal(restore.status, 0, restore.stderr);
+});

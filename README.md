@@ -63,7 +63,8 @@ lm --model opus       # override default model alias for new lanes
 This is the saved restore plan, not a live status check or proof the session
 still exists. Like restore, the list uses the first valid file in filename
 order for each lane ID. Copies with the same ID count toward `skipped`, as
-do unreadable files and records missing basic metadata. Distinct lanes can
+do unreadable files, missing basic metadata and malformed message logs.
+A damaged log won't block a valid copy with the same lane ID. Distinct lanes can
 share a name. Neither list mode creates storage or starts an agent.
 
 Add `--usage` to either list mode to compare saved counters before restoring.

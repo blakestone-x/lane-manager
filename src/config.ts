@@ -46,11 +46,28 @@ export async function saveLane(lane: PersistedLane): Promise<void> {
   });
 }
 
+// Check the transcript before it can claim a lane ID or reach the pane.
+// Older saves may lack a transcript or role, but the pane always reads
+// content.length and formats tool names as strings.
+function parseSavedLane(data: string): PersistedLane | null {
+  const lane = JSON.parse(data) as PersistedLane | null;
+  const config = lane?.config;
+  if (!lane || typeof config?.id !== 'string' || typeof config.name !== 'string' ||
+      typeof config.cwd !== 'string') return null;
+  const { messages } = lane;
+  if (messages != null && (!Array.isArray(messages) || !messages.every(m =>
+    typeof m?.content === 'string' &&
+    (m.role == null || typeof m.role === 'string') &&
+    (m.toolName == null || typeof m.toolName === 'string')
+  ))) return null;
+  return lane;
+}
+
 export async function loadLane(id: string): Promise<PersistedLane | null> {
   try {
     const file = path.join(LANES_DIR, `${id}.json`);
     const data = await fs.readFile(file, 'utf-8');
-    return JSON.parse(data) as PersistedLane;
+    return parseSavedLane(data);
   } catch {
     return null;
   }
@@ -74,14 +91,12 @@ export async function scanSavedLanes(): Promise<{ lanes: PersistedLane[]; skippe
     if (!f.endsWith('.json')) continue;
     try {
       const data = await fs.readFile(path.join(LANES_DIR, f), 'utf-8');
-      const lane = JSON.parse(data);
-      const config = lane?.config;
-      if (typeof config?.id !== 'string' || typeof config.name !== 'string' ||
-          typeof config.cwd !== 'string' || seen.has(config.id)) {
+      const lane = parseSavedLane(data);
+      if (!lane || seen.has(lane.config.id)) {
         skipped++;
         continue;
       }
-      seen.add(config.id);
+      seen.add(lane.config.id);
       lanes.push(lane);
     } catch {
       skipped++;
