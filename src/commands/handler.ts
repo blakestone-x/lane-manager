@@ -28,9 +28,8 @@ export async function handleCommand(
     case 'rm':
       return cmdKill(args, manager);
     case 'pause':
-      return cmdPause(args, manager);
     case 'resume':
-      return cmdResume(args, manager);
+      return cmdPauseResume(cmd, args, manager);
     case 'bridge':
       return cmdBridge(args, manager);
     case 'status':
@@ -103,18 +102,15 @@ function cmdKill(args: string[], manager: LaneManager): CommandResult {
     : { ok: false, message: `Lane not found: ${args[0]}` };
 }
 
-function cmdPause(args: string[], manager: LaneManager): CommandResult {
-  const target = args[0] ?? manager.getActiveLane()?.name;
-  if (!target) return { ok: false, message: 'Usage: /pause [name]' };
-  const ok = manager.pauseLane(target);
-  return ok ? { ok: true, message: `Paused ${target}` } : { ok: false, message: `Lane not found: ${target}` };
-}
-
-function cmdResume(args: string[], manager: LaneManager): CommandResult {
-  const target = args[0] ?? manager.getActiveLane()?.name;
-  if (!target) return { ok: false, message: 'Usage: /resume [name]' };
-  const ok = manager.resumeLane(target);
-  return ok ? { ok: true, message: `Resumed ${target}` } : { ok: false, message: `Lane not found: ${target}` };
+function cmdPauseResume(command: 'pause' | 'resume', args: string[], manager: LaneManager): CommandResult {
+  // Names can repeat after restore. Tab focuses a lane by ID, not by name.
+  const focused = args.length === 0 ? manager.getActiveLane() : null;
+  const target = focused?.id ?? args[0];
+  if (!target) return { ok: false, message: `Usage: /${command} [name]` };
+  const ok = command === 'pause' ? manager.pauseLane(target) : manager.resumeLane(target);
+  if (!ok) return { ok: false, message: `Lane not found: ${target}` };
+  const action = command === 'pause' ? 'Paused' : 'Resumed';
+  return { ok: true, message: `${action} ${focused?.name ?? target}` };
 }
 
 function cmdBridge(args: string[], manager: LaneManager): CommandResult {
@@ -179,7 +175,7 @@ Commands:
   /list (or /ls)                   List all lanes
   /kill <name>                     Stop and remove a lane
   /pause [name]                    Pause a lane (default: focused)
-  /resume [name]                   Resume a paused lane
+  /resume [name]                   Resume a paused lane (default: focused)
   /bridge <from> <to> <message>    Inject context from one lane to another
   /send <name> <message>           Send a message to a specific lane
   /status                          Overview of all lanes + tokens

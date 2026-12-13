@@ -65,7 +65,8 @@ still exists. Like restore, the list uses the first valid file in filename
 order for each lane ID. Copies with the same ID count toward `skipped`, as
 do unreadable files, missing basic metadata and malformed message logs.
 A damaged log won't block a valid copy with the same lane ID. Distinct lanes can
-share a name. Neither list mode creates storage or starts an agent.
+share a name. Use Tab to focus the right pane, then `/pause` or `/resume`
+without a name. Neither list mode creates storage or starts an agent.
 
 Add `--usage` to either list mode to compare saved counters before restoring.
 `lm --list --usage --json` adds a `usage` object to each lane with `input`,
@@ -116,7 +117,7 @@ paths and the default working directory use the folder you launched from.
 | `/list` (or `/ls`) | List all lanes |
 | `/kill <name>` | Stop and remove a lane |
 | `/pause [name]` | Pause a lane (default: focused) |
-| `/resume [name]` | Resume a paused lane |
+| `/resume [name]` | Resume a paused lane (default: focused) |
 | `/bridge <from> <to> <msg>` | Inject context from one lane into another |
 | `/send <name> <msg>` | Send message to a specific lane |
 | `/status` | Overview of all lanes + tokens + cost |
@@ -198,7 +199,7 @@ Bridge a finding:
 
 ## Testing
 
-Run the offline tests with `npm run build && node --test scripts/test-list.mjs scripts/test-templates.mjs scripts/test-check-template.mjs`.
+Run the offline tests with `npm run build && node --test scripts/test-list.mjs scripts/test-templates.mjs scripts/test-check-template.mjs scripts/test-focus.mjs`.
 They use synthetic saved lanes in temporary home directories.
 
 Two live smoke tests exercise the session layer end to end and spend real tokens:
