@@ -65,8 +65,8 @@ still exists. Like restore, the list uses the first valid file in filename
 order for each lane ID. Copies with the same ID count toward `skipped`, as
 do unreadable files, missing basic metadata and malformed message logs.
 A damaged log won't block a valid copy with the same lane ID. Distinct lanes can
-share a name. Use Tab to focus the right pane, then `/pause` or `/resume`
-without a name. Neither list mode creates storage or starts an agent.
+share a name. See [Pausing the right pane](#pausing-the-right-pane).
+Neither list mode creates storage or starts an agent.
 
 Add `--usage` to either list mode to compare saved counters before restoring.
 `lm --list --usage --json` adds a `usage` object to each lane with `input`,
@@ -129,6 +129,22 @@ paths and the default working directory use the folder you launched from.
 In the command bar, put double quotes around a working directory with spaces:
 `/new docs "~/My Projects/docs"` or `/new docs "C:\Work Files\Docs" --model sonnet`.
 Backslashes are literal. Keep lane names to one word.
+
+### Pausing the right pane
+
+If two restored lanes share a name, use **Tab** to focus the one you want,
+then run `/pause` or `/resume` **without a name**.
+
+The [offline test](https://github.com/blakestone-x/lane-manager/blob/62f2d68b9e6d19ffe547742e5cc51876f5f69e8b/scripts/test-focus.mjs#L8-L37)
+restores two `review` lanes (IDs `a` and `b`) and `docs` (ID `c`), then focuses `b`.
+Before the [fix](https://github.com/blakestone-x/lane-manager/commit/62f2d68b9e6d19ffe547742e5cc51876f5f69e8b),
+both commands looked up `review` and hit the first match, `a`. Now they use
+the focused ID, `b`. Explicit `/pause docs` and `/resume docs` still target `c`.
+
+Run `npm run build && node --test scripts/test-focus.mjs` after installing dependencies.
+Verified on Linux with lane startup, pause and resume stubbed out. This checks
+command routing, not Windows input or live agent behavior. [CI built the fix on Node 20 and 22](https://github.com/blakestone-x/lane-manager/actions/runs/49110863410)
+but did not run the test.
 
 ## Templates
 
