@@ -9,6 +9,7 @@ import {
   LaneEvent,
   PersistedLane,
 } from './types.js';
+import { savedUsage } from './config.js';
 import { ClaudeSession, ClaudeSessionEvent } from './claude-session.js';
 
 interface LaneDeps {
@@ -72,12 +73,14 @@ export class Lane extends EventEmitter {
     };
     const lane = new Lane(config, deps);
     lane.messages = p.messages ?? [];
+    // Unknown counters start at zero for future turns; retain every valid sibling.
+    const usage = savedUsage(p.tokens);
     lane.tokens = {
-      input: p.tokens?.input ?? 0,
-      output: p.tokens?.output ?? 0,
-      cacheRead: p.tokens?.cacheRead ?? 0,
-      cacheWrite: p.tokens?.cacheWrite ?? 0,
-      costUsd: p.tokens?.costUsd ?? 0,
+      input: usage.input ?? 0,
+      output: usage.output ?? 0,
+      cacheRead: usage.cacheRead ?? 0,
+      cacheWrite: usage.cacheWrite ?? 0,
+      costUsd: usage.costUsd ?? 0,
     };
     lane.createdAt = p.createdAt ?? Date.now();
     lane.lastActivity = p.lastActivity ?? Date.now();

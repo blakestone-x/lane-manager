@@ -1,20 +1,6 @@
 #!/usr/bin/env node
 import { Command } from 'commander';
-import { getGlobalConfig, ensureConfigDir, scanSavedLanes } from './config.js';
-import type { PersistedLane } from './types.js';
-
-// Saved records may predate cache accounting or have invalid counters.
-// Keep missing data distinct from measured zero and never spread raw records.
-function savedUsage(tokens: PersistedLane['tokens']) {
-  const count = (n: number) => Number.isSafeInteger(n) && n >= 0 ? n : null;
-  return {
-    input: count(tokens?.input),
-    output: count(tokens?.output),
-    cacheRead: count(tokens?.cacheRead),
-    cacheWrite: count(tokens?.cacheWrite),
-    costUsd: Number.isFinite(tokens?.costUsd) && tokens.costUsd >= 0 ? tokens.costUsd : null,
-  };
-}
+import { getGlobalConfig, ensureConfigDir, savedUsage, scanSavedLanes } from './config.js';
 
 async function main() {
   const program = new Command();

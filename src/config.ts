@@ -46,6 +46,19 @@ export async function saveLane(lane: PersistedLane): Promise<void> {
   });
 }
 
+// Saved records may predate cache accounting or have invalid counters.
+// Keep missing data distinct from measured zero and never spread raw records.
+export function savedUsage(tokens: PersistedLane['tokens']) {
+  const count = (n: number) => Number.isSafeInteger(n) && n >= 0 ? n : null;
+  return {
+    input: count(tokens?.input),
+    output: count(tokens?.output),
+    cacheRead: count(tokens?.cacheRead),
+    cacheWrite: count(tokens?.cacheWrite),
+    costUsd: Number.isFinite(tokens?.costUsd) && tokens.costUsd >= 0 ? tokens.costUsd : null,
+  };
+}
+
 // Check the transcript before it can claim a lane ID or reach the pane.
 // Older saves may lack a transcript or role, but the pane always reads
 // content.length and formats tool names as strings.

@@ -94,6 +94,38 @@ test('usage displays only saved counters and distinguishes zero from unknown', t
   assert.doesNotMatch(run('--list', '--json').stdout, /usage|costUsd/);
 });
 
+test('restored status sums valid saved counters without coercing damaged ones', t => {
+  const { dir, node } = fixture(t);
+  mkdirSync(dir, { recursive: true });
+  for (const [id, tokens] of [
+    ['a', { input: '12', output: 7, cacheRead: -20, cacheWrite: 1.1, costUsd: '0.5' }],
+    ['b', { input: 5, output: 2, cacheRead: 3, cacheWrite: 4, costUsd: 0.125 }],
+    ['c', { input: Number.MAX_SAFE_INTEGER + 1, output: true, costUsd: -1 }],
+    ['d', undefined],
+  ]) {
+    writeFileSync(join(dir, id + '.json'), JSON.stringify({
+      config: { id, name: id, cwd: '/demo' }, tokens, messages: [{ content: 'saved' }],
+    }));
+  }
+
+  const dist = new URL('../dist/', import.meta.url);
+  const result = node('--input-type=module', '-e', `
+    import assert from 'node:assert/strict';
+    import { Lane } from ${JSON.stringify(new URL('lane.js', dist).href)};
+    import { LaneManager } from ${JSON.stringify(new URL('lane-manager.js', dist).href)};
+    import { handleCommand } from ${JSON.stringify(new URL('commands/handler.js', dist).href)};
+    Lane.prototype.start = () => {};
+    const manager = new LaneManager();
+    assert.equal(await manager.restoreAll(), 4);
+    assert.equal(manager.getLane('a').messages[0].content, 'saved');
+    const result = await handleCommand('/status', manager);
+    assert.equal(result.ok, true);
+    console.log(result.message);
+  `);
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout, /in=5 out=9 cacheR=3 cacheW=4 cost=\$0\.1250/);
+});
+
 test('usage alone never launches a session or creates storage', t => {
   const { dir, run } = fixture(t);
   const result = run('--usage');
