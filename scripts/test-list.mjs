@@ -273,3 +273,25 @@ test('UTF-8 BOMs are accepted and invalid bytes cannot claim a saved lane ID', t
   `);
   assert.equal(restore.status, 0, restore.stderr);
 });
+
+test('invalid resume IDs cannot hide usable copies or advertise a resumable lane', t => {
+  const { dir, run } = fixture(t);
+  mkdirSync(dir, { recursive: true });
+  function save(file, id, sessionId, sessionEstablished = true) {
+    writeFileSync(join(dir, file + '.json'), JSON.stringify({
+      config: { id, name: file, cwd: '/demo', sessionId }, sessionEstablished,
+    }));
+  }
+  save('a', 'review', { value: 'broken' });
+  save('b', 'docs', '   ');
+  save('c', 'review', 'usable');
+  save('d', 'legacy', undefined);
+  save('e', 'draft', {}, false); // unused; fresh lanes generate a new ID
+  const result = run('--list', '--json');
+  assert.equal(result.status, 0, result.stderr);
+  const { lanes, skipped } = JSON.parse(result.stdout);
+  assert.deepEqual(lanes.map(lane => [lane.name, lane.restore]), [
+    ['c', 'resume'], ['d', 'fresh'], ['e', 'fresh'],
+  ]);
+  assert.equal(skipped, 2);
+});

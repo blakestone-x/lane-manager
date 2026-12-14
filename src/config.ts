@@ -89,6 +89,10 @@ function parseSavedLane(data: Buffer): PersistedLane | null {
   const config = lane?.config;
   if (!lane || typeof config?.id !== 'string' || typeof config.name !== 'string' ||
       typeof config.cwd !== 'string') return null;
+  // Validate only IDs that restore would actually pass to resume. Legacy
+  // saves without an ID and unestablished sessions still start fresh.
+  if (lane.sessionEstablished === true && config.sessionId &&
+      (typeof config.sessionId !== 'string' || !config.sessionId.trim())) return null;
   const { messages } = lane;
   if (messages != null && (!Array.isArray(messages) || !messages.every(m =>
     typeof m?.content === 'string' &&
