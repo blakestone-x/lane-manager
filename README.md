@@ -71,6 +71,12 @@ a damaged log won't block a valid copy with the same lane ID. Distinct lanes
 can share a name. See [Pausing the right pane](#pausing-the-right-pane).
 Neither list mode creates storage or starts an agent.
 
+To spot lanes that would start without their previous session, run
+`lm --list --restore-mode fresh`. Use `resume` instead for lanes that would
+attempt to reconnect. This only filters the displayed list, after duplicate
+IDs are resolved. It works with `--json` and `--usage`; filtered-out lanes
+do not count toward `skipped`.
+
 Add `--usage` to either list mode to compare saved counters before restoring.
 `lm --list --usage --json` adds a `usage` object to each lane with `input`,
 `output`, `cacheRead`, `cacheWrite` (tokens) and `costUsd`. Missing or invalid

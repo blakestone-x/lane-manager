@@ -295,3 +295,38 @@ test('invalid resume IDs cannot hide usable copies or advertise a resumable lane
   ]);
   assert.equal(skipped, 2);
 });
+
+test('restore-mode filters the deduplicated plan, not the scan or skipped count', t => {
+  const { dir, run } = fixture(t);
+  mkdirSync(dir, { recursive: true });
+  for (const [file, id, established] of [['a', 'x', true], ['b', 'x', false], ['c', 'y', false]]) {
+    writeFileSync(join(dir, file + '.json'), JSON.stringify({
+      config: { id, name: file, cwd: '/' + file, sessionId: 'hidden' },
+      sessionEstablished: established, tokens: { input: 11 },
+    }));
+  }
+  const fresh = run('--list', '--restore-mode', 'fresh', '--usage', '--json');
+  assert.equal(fresh.status, 0, fresh.stderr);
+  const { lanes, skipped } = JSON.parse(fresh.stdout);
+  assert.equal(skipped, 1);
+  assert.deepEqual(lanes.map(l => [l.name, l.restore, l.usage.input]), [['c', 'fresh', 11]]);
+  assert.doesNotMatch(fresh.stdout, /hidden/);
+  const resume = run('--list', '--restore-mode', 'resume');
+  assert.equal(resume.status, 0, resume.stderr);
+  assert.match(resume.stdout.trim(), /^a +\/a$/);
+  assert.match(resume.stderr, /Skipped 1/);
+});
+
+test('restore-mode requires a list and known mode, and distinguishes no matches', t => {
+  const { dir, run } = fixture(t);
+  for (const args of [['--restore-mode', 'fresh'], ['--list', '--restore-mode', 'all']]) {
+    const bad = run(...args);
+    assert.equal(bad.status, 1);
+    assert.match(bad.stderr, /--restore-mode/);
+    assert.equal(bad.stdout, '');
+  }
+  assert.equal(existsSync(dir), false);
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(dir, 'a.json'), JSON.stringify({ config: { id: 'a', name: 'A', cwd: '/a' } }));
+  assert.equal(run('--list', '--restore-mode', 'resume').stdout.trim(), 'No saved lanes match restore mode: resume.');
+});

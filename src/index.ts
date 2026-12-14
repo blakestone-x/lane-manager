@@ -1,6 +1,11 @@
 #!/usr/bin/env node
-import { Command } from 'commander';
+import { Command, Option } from 'commander';
 import { getGlobalConfig, ensureConfigDir, savedUsage, scanSavedLanes } from './config.js';
+import type { PersistedLane } from './types.js';
+
+function restoreMode({ config, sessionEstablished }: PersistedLane) {
+  return sessionEstablished === true && config.sessionId ? 'resume' : 'fresh';
+}
 
 async function main() {
   const program = new Command();
@@ -12,6 +17,8 @@ async function main() {
     .option('--no-restore', 'do not auto-restore saved lanes')
     .option('--check-template <name>', 'check a template and its directory without starting any lanes')
     .option('--list', 'list saved lanes and exit')
+    .addOption(new Option('--restore-mode <mode>', 'filter the saved restore plan (requires --list)')
+      .choices(['resume', 'fresh']))
     .option('--usage', 'include per-lane saved token and cost counters (requires --list)')
     .option('--json', 'print JSON with --list or --check-template')
     .option('--claude-bin <path>', 'run a specific Claude Code executable instead of the SDK bundled runtime')
@@ -19,6 +26,7 @@ async function main() {
 
   const opts = program.opts();
 
+  if (opts.restoreMode && !opts.list) program.error('--restore-mode requires --list');
   if (opts.usage && !opts.list) program.error('--usage requires --list');
   if (opts.json && !opts.list && opts.checkTemplate === undefined) {
     program.error('--json requires --list or --check-template');
@@ -42,21 +50,26 @@ async function main() {
   }
 
   if (opts.list) {
-    const { lanes: saved, skipped } = await scanSavedLanes();
+    const { lanes: inventory, skipped } = await scanSavedLanes();
+    const saved = opts.restoreMode
+      ? inventory.filter(lane => restoreMode(lane) === opts.restoreMode)
+      : inventory;
     if (opts.json) {
       // Explicit fields only: never include messages, prompts or session IDs.
-      const lanes = saved.map(({ config, lastActivity, sessionEstablished, tokens }) => ({
-        name: config.name,
-        cwd: config.cwd,
-        lastActivity: Number.isFinite(lastActivity) ? lastActivity : null,
-        restore: sessionEstablished === true && config.sessionId ? 'resume' : 'fresh',
-        ...(opts.usage ? { usage: savedUsage(tokens) } : {}),
+      const lanes = saved.map(lane => ({
+        name: lane.config.name,
+        cwd: lane.config.cwd,
+        lastActivity: Number.isFinite(lane.lastActivity) ? lane.lastActivity : null,
+        restore: restoreMode(lane),
+        ...(opts.usage ? { usage: savedUsage(lane.tokens) } : {}),
       }));
       console.log(JSON.stringify({ lanes, skipped }));
       return;
     }
     if (skipped) console.error(`Skipped ${skipped} unreadable, invalid or duplicate lane file(s).`);
-    if (saved.length === 0 && !skipped) {
+    if (saved.length === 0 && inventory.length) {
+      console.log(`No saved lanes match restore mode: ${opts.restoreMode}.`);
+    } else if (saved.length === 0 && !skipped) {
       console.log('No saved lanes.');
     } else {
       if (opts.usage && saved.length) console.log('Saved counters (not live billing; ? = unknown)');
