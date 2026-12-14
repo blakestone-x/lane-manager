@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { promises as fs } from 'fs';
 import path from 'path';
 import os from 'os';
@@ -37,9 +38,27 @@ async function queueWrite(id: string, write: () => Promise<void>): Promise<void>
   }
 }
 
+// A stop belongs to the embedded lane ID, not a particular copy or display
+// name. An empty directory is an atomic, idempotent marker, not another save.
+function stopMarker(id: string): string {
+  const key = createHash('sha256').update(JSON.stringify(id)).digest('hex');
+  return path.join(LANES_DIR, '.stopped', key);
+}
+
+async function isStopped(id: string): Promise<boolean> {
+  try {
+    await fs.stat(stopMarker(id));
+    return true;
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return false;
+    throw err;
+  }
+}
+
 export async function saveLane(lane: PersistedLane): Promise<void> {
   const id = lane.config.id;
   return queueWrite(id, async () => {
+    if (await isStopped(id)) return;
     await ensureConfigDir();
     const file = path.join(LANES_DIR, `${id}.json`);
     await fs.writeFile(file, JSON.stringify(lane, null, 2), 'utf-8');
@@ -79,14 +98,19 @@ function parseSavedLane(data: Buffer): PersistedLane | null {
   return lane;
 }
 
-export async function loadLane(id: string): Promise<PersistedLane | null> {
+async function readLaneFile(filename: string): Promise<PersistedLane | null> {
   try {
-    const file = path.join(LANES_DIR, `${id}.json`);
-    const data = await fs.readFile(file);
-    return parseSavedLane(data);
+    return parseSavedLane(await fs.readFile(path.join(LANES_DIR, filename)));
   } catch {
     return null;
   }
+}
+
+export async function loadLane(id: string): Promise<PersistedLane | null> {
+  const lane = await readLaneFile(`${id}.json`);
+  // Like an unreadable save, an unreadable stop state must not start a lane.
+  if (!lane || await isStopped(lane.config.id).catch(() => true)) return null;
+  return lane;
 }
 
 /** Read-only inventory. Missing storage is empty; other directory errors are not. */
@@ -105,18 +129,15 @@ export async function scanSavedLanes(): Promise<{ lanes: PersistedLane[]; skippe
   let skipped = 0;
   for (const f of files.sort()) {
     if (!f.endsWith('.json')) continue;
-    try {
-      const data = await fs.readFile(path.join(LANES_DIR, f));
-      const lane = parseSavedLane(data);
-      if (!lane || seen.has(lane.config.id)) {
-        skipped++;
-        continue;
-      }
-      seen.add(lane.config.id);
-      lanes.push(lane);
-    } catch {
+    const lane = await readLaneFile(f);
+    if (!lane || seen.has(lane.config.id)) {
       skipped++;
+      continue;
     }
+    // Intentionally stopped copies aren't unreadable or duplicate warnings.
+    if (await isStopped(lane.config.id)) continue;
+    seen.add(lane.config.id);
+    lanes.push(lane);
   }
   return { lanes, skipped };
 }
@@ -131,10 +152,13 @@ export async function listSavedLanes(): Promise<PersistedLane[]> {
 }
 
 export async function deleteSavedLane(id: string): Promise<void> {
-  try {
-    await queueWrite(id, () => fs.unlink(path.join(LANES_DIR, `${id}.json`)));
-  } catch {
-    // ignore
-  }
+  await queueWrite(id, async () => {
+    // Persist the stop before cleanup, even if only an alternate copy exists.
+    await fs.mkdir(stopMarker(id), { recursive: true });
+    // Only remove the matching canonical save. The marker remains authoritative
+    // if cleanup fails, or a stale writer puts another copy back later.
+    if (path.basename(id) === id && (await readLaneFile(`${id}.json`))?.config.id === id) {
+      await fs.unlink(path.join(LANES_DIR, `${id}.json`)).catch(() => {});
+    }
+  });
 }
-

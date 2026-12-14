@@ -149,6 +149,19 @@ Verified on Linux with lane startup, pause and resume stubbed out. This checks
 command routing, not Windows input or live agent behavior. [CI built the fix on Node 20 and 22](https://github.com/blakestone-x/lane-manager/actions/runs/49110863410)
 but did not run the test.
 
+### Stopping a lane across restarts
+
+Unlike `/quit`, a successful `/kill` (or `/rm`) excludes that lane ID from
+`/restore`, automatic restore and `--list`, even if another copy appears later.
+Lane Manager records the stop in `~/.lane-manager/lanes/.stopped/` before
+removing the matching primary save. Backup files stay on disk. Other lanes
+with the same name but different IDs are unaffected. Stopped copies don't
+count as invalid files in `--list`.
+
+If the stop can't be saved, the lane stays stopped in this app but may
+return on restart. Check storage and use `lm --no-restore` to start without
+reopening saved lanes.
+
 ## Templates
 
 Templates are user-defined shortcuts for lanes you spawn often. Put a JSON array in `~/.lane-manager/templates.json`:
@@ -222,7 +235,7 @@ Bridge a finding:
 
 ## Testing
 
-Run the offline tests with `npm run build && node --test scripts/test-list.mjs scripts/test-templates.mjs scripts/test-check-template.mjs scripts/test-focus.mjs scripts/test-new.mjs`.
+Run the offline tests with `npm run build && node --test scripts/test-list.mjs scripts/test-templates.mjs scripts/test-check-template.mjs scripts/test-focus.mjs scripts/test-new.mjs scripts/test-stop.mjs`.
 They use synthetic saved lanes in temporary home directories.
 
 Two live smoke tests exercise the session layer end to end and spend real tokens:

@@ -103,9 +103,14 @@ function cmdList(manager: LaneManager): CommandResult {
   return { ok: true, message: lines.join('\n') };
 }
 
-function cmdKill(args: string[], manager: LaneManager): CommandResult {
+async function cmdKill(args: string[], manager: LaneManager): Promise<CommandResult> {
   if (args.length === 0) return { ok: false, message: 'Usage: /kill <name>' };
-  const ok = manager.killLane(args[0]);
+  let ok: boolean;
+  try {
+    ok = await manager.killLane(args[0]);
+  } catch {
+    return { ok: false, message: 'Could not save the stop. This lane may restore on restart. Check lane storage.' };
+  }
   return ok
     ? { ok: true, message: `Killed ${args[0]}` }
     : { ok: false, message: `Lane not found: ${args[0]}` };

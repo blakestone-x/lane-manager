@@ -1,0 +1,119 @@
+// Exercise compiled commands with synthetic storage. Never start SDK sessions.
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { promises as fs, mkdtempSync, mkdirSync, readFileSync, writeFileSync, existsSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { after, beforeEach, test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+
+const home = mkdtempSync(join(tmpdir(), 'lm-stop-'));
+process.env.HOME = process.env.USERPROFILE = home;
+const dir = join(home, '.lane-manager', 'lanes');
+const stops = join(dir, '.stopped');
+const cli = fileURLToPath(new URL('../dist/index.js', import.meta.url));
+const inventory = () => spawnSync(process.execPath, [cli, '--list', '--json'], {
+  cwd: home, encoding: 'utf8', timeout: 5000, env: { HOME: home, USERPROFILE: home },
+});
+const { Lane } = await import('../dist/lane.js');
+const { LaneManager } = await import('../dist/lane-manager.js');
+const { handleCommand } = await import('../dist/commands/handler.js');
+const { loadLane, saveLane } = await import('../dist/config.js');
+const record = (id, cwd) => ({ config: { id, name: 'review', cwd } });
+const write = (file, lane) => writeFileSync(join(dir, file), JSON.stringify(lane));
+
+beforeEach(t => {
+  t.mock.method(Lane.prototype, 'start', () => {});
+  rmSync(dir, { force: true, recursive: true });
+  mkdirSync(dir, { recursive: true });
+  write('a.json', record('a', '/main'));
+  write('copy.json', record('a', '/backup'));
+});
+after(() => rmSync(home, { recursive: true, force: true }));
+
+test('explicit stop survives restart, late saves and copied files without deleting backups', async () => {
+  write('b.json', record('b', '/same-name'));
+  writeFileSync(join(dir, 'c.json'), '{');
+  write('recovery.json', record('c', '/recovery'));
+  const manager = new LaneManager();
+  assert.equal(await manager.restoreAll(), 3);
+  const backup = readFileSync(join(dir, 'copy.json'));
+  const old = record('a', '/stale');
+  const [, result] = await Promise.all([
+    saveLane(old), handleCommand('/kill a', manager), saveLane(old),
+  ]);
+  assert.equal(result.ok, true);
+  assert.equal(existsSync(join(dir, 'a.json')), false);
+  assert.deepEqual(readFileSync(join(dir, 'copy.json')), backup);
+  manager.shutdownAll(); // ordinary exit isn't an explicit stop
+
+  write('a.json', old); // simulate a stale copy written by another process
+  const listed = inventory();
+  assert.equal(listed.status, 0, listed.stderr);
+  const { lanes, skipped } = JSON.parse(listed.stdout);
+  assert.deepEqual(lanes.map(l => l.cwd), ['/same-name', '/recovery']);
+  assert.equal(skipped, 1); // only the corrupt primary
+  const restarted = new LaneManager();
+  assert.equal(await loadLane('a'), null);
+  assert.equal(await restarted.restoreLane('copy'), null);
+  assert.equal(await restarted.restoreAll(), 2);
+  assert.equal(restarted.getLane('a'), null);
+});
+
+test('stop takes effect during pending restores but is not acknowledged before persistence', async t => {
+  const manager = new LaneManager();
+  await manager.restoreAll();
+  const mkdir = fs.mkdir;
+  let release;
+  const gate = new Promise(resolve => { release = resolve; });
+  t.mock.method(fs, 'mkdir', async (path, options) => {
+    if (path.startsWith(stops)) await gate;
+    return mkdir(path, options);
+  });
+  const bulk = manager.restoreAll();
+  const single = manager.restoreLane('copy');
+  let acknowledged = false;
+  const stop = handleCommand('/rm a', manager).then(result => {
+    acknowledged = true;
+    return result;
+  });
+  try {
+    assert.equal(await bulk, 0);
+    assert.equal(await single, null);
+    assert.equal(acknowledged, false);
+    assert.equal(manager.listLanes().length, 0);
+  } finally {
+    release();
+  }
+  assert.equal((await stop).ok, true);
+});
+
+test('failed marker creation warns, preserves saves and prevents a local restart', async () => {
+  const manager = new LaneManager();
+  await manager.restoreAll();
+  const primary = readFileSync(join(dir, 'a.json'));
+  writeFileSync(stops, 'not a directory');
+  const result = await handleCommand('/kill a', manager);
+  assert.equal(result.ok, false);
+  assert.match(result.message, /may restore on restart/);
+  assert.deepEqual(readFileSync(join(dir, 'a.json')), primary);
+  assert.equal(await loadLane('copy'), null);
+  assert.equal(inventory().status, 1);
+  rmSync(stops);
+  assert.equal(await manager.restoreAll(), 0);
+  assert.equal(await manager.restoreLane('a'), null);
+  assert.equal(await new LaneManager().restoreAll(), 1);
+});
+
+test('stopping a lane restored from a copy preserves unrelated canonical content', async () => {
+  write('a.json', record('other', '/different-id'));
+  const manager = new LaneManager();
+  assert.equal(await manager.restoreAll(), 2);
+  const before = readFileSync(join(dir, 'a.json'));
+  assert.equal((await handleCommand('/kill a', manager)).ok, true);
+  assert.deepEqual(readFileSync(join(dir, 'a.json')), before);
+  assert.equal(existsSync(join(dir, 'copy.json')), true);
+  const restarted = new LaneManager();
+  assert.equal(await restarted.restoreAll(), 1);
+  assert.equal(restarted.getActiveLane().id, 'other');
+});

@@ -14,6 +14,8 @@ export class LaneManager extends EventEmitter {
   private lanes: Map<string, Lane> = new Map();
   private claudeExecutable?: string;
   private defaultModel?: string;
+  // Also guard restores already in flight, or a stop that couldn't be saved.
+  private stoppedIds = new Set<string>();
   private activeLaneId: string | null = null;
 
   constructor(options: LaneManagerOptions = {}) {
@@ -31,7 +33,7 @@ export class LaneManager extends EventEmitter {
     bypassPermissions?: boolean;
   }): Lane {
     const id = this.generateId(opts.name);
-    if (this.lanes.has(id)) {
+    if (this.lanes.has(id) || this.stoppedIds.has(id)) {
       throw new Error(`Lane "${opts.name}" already exists`);
     }
 
@@ -91,7 +93,7 @@ export class LaneManager extends EventEmitter {
 
   async restoreLane(id: string): Promise<Lane | null> {
     const persisted = await loadLane(id);
-    if (!persisted) return null;
+    if (!persisted || this.stoppedIds.has(persisted.config.id)) return null;
     const lane = Lane.fromPersisted(persisted, { claudeExecutable: this.claudeExecutable });
     this.attachLane(lane);
     lane.start();
@@ -102,7 +104,7 @@ export class LaneManager extends EventEmitter {
     const all = await listSavedLanes();
     let count = 0;
     for (const p of all) {
-      if (!this.lanes.has(p.config.id)) {
+      if (!this.lanes.has(p.config.id) && !this.stoppedIds.has(p.config.id)) {
         const lane = Lane.fromPersisted(p, { claudeExecutable: this.claudeExecutable });
         this.attachLane(lane);
         lane.start();
@@ -112,17 +114,18 @@ export class LaneManager extends EventEmitter {
     return count;
   }
 
-  killLane(idOrName: string): boolean {
+  async killLane(idOrName: string): Promise<boolean> {
     const lane = this.findLane(idOrName);
     if (!lane) return false;
+    this.stoppedIds.add(lane.id);
     lane.kill();
     this.lanes.delete(lane.id);
-    deleteSavedLane(lane.id).catch(() => {});
     if (this.activeLaneId === lane.id) {
       const remaining = Array.from(this.lanes.keys());
       this.activeLaneId = remaining[0] ?? null;
     }
     this.emit('lanes-changed');
+    await deleteSavedLane(lane.id);
     return true;
   }
 
