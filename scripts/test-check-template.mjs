@@ -97,3 +97,31 @@ test('the launcher checks relative templates from the calling directory', t => {
   assert.equal(missing.stderr, check().stderr);
   assert.equal(existsSync(join(config, 'lanes')), false);
 });
+
+test('JSON preflight emits only the resolved directory and prompt flag on success', t => {
+  const { cwd, write, check } = fixture(t);
+  const dir = 'docs site';
+  mkdirSync(join(cwd, dir));
+  for (const systemPrompt of [undefined, '', 'PROMPT_SENTINEL']) {
+    write(JSON.stringify([{ name: 'docs', cwd: dir, systemPrompt, description: 'not exported' }]));
+    const result = check('--json');
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(result.stderr, '');
+    assert.deepEqual(JSON.parse(result.stdout), { cwd: join(cwd, dir), hasPrompt: Boolean(systemPrompt) });
+  }
+});
+
+test('JSON preflight keeps failures off stdout and rejects list-only options', t => {
+  const { write, check } = fixture(t);
+  write(JSON.stringify([{ name: 'docs', cwd: 'missing', systemPrompt: 'PROMPT_SENTINEL' }]));
+  for (const [args, error] of [
+    [[], /does not exist/],
+    [['--usage'], /requires --list/],
+    [['--list'], /cannot be combined/],
+  ]) {
+    const result = check('--json', ...args);
+    assert.equal(result.status, 1);
+    assert.equal(result.stdout, '');
+    assert.match(result.stderr, error);
+  }
+});

@@ -193,6 +193,11 @@ Relative paths resolve from the launch directory. The check exits nonzero for
 a missing or duplicate template, a non-string prompt, or a missing or unusable
 directory path. It doesn't test agent access or write permissions.
 
+For scripts, `lm --check-template api --json` prints only the absolute path
+and a boolean indicating a nonempty system prompt, for example
+`{"cwd":"/projects/api","hasPrompt":true}`. A failed check leaves stdout
+empty and writes the reason to stderr. Check the exit code before parsing.
+
 `/new` also rejects duplicate template names and non-string system prompts
 before starting a lane. You can still supply a different working directory.
 

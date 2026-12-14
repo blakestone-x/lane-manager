@@ -13,21 +13,24 @@ async function main() {
     .option('--check-template <name>', 'check a template and its directory without starting any lanes')
     .option('--list', 'list saved lanes and exit')
     .option('--usage', 'include per-lane saved token and cost counters (requires --list)')
-    .option('--json', 'print saved lane metadata as JSON (requires --list)')
+    .option('--json', 'print JSON with --list or --check-template')
     .option('--claude-bin <path>', 'run a specific Claude Code executable instead of the SDK bundled runtime')
     .parse();
 
   const opts = program.opts();
 
   if (opts.usage && !opts.list) program.error('--usage requires --list');
-  if (opts.json && !opts.list) program.error('--json requires --list');
+  if (opts.json && !opts.list && opts.checkTemplate === undefined) {
+    program.error('--json requires --list or --check-template');
+  }
 
   if (opts.checkTemplate !== undefined) {
     if (opts.list) program.error('--check-template cannot be combined with --list');
     const { checkTemplate } = await import('./templates.js');
     try {
       const { cwd, hasPrompt } = checkTemplate(opts.checkTemplate);
-      console.log(`Directory: ${cwd}\nSystem prompt: ${hasPrompt ? 'yes' : 'no'}`);
+      if (opts.json) console.log(JSON.stringify({ cwd, hasPrompt }));
+      else console.log(`Directory: ${cwd}\nSystem prompt: ${hasPrompt ? 'yes' : 'no'}`);
     } catch (err) {
       program.error(err instanceof Error ? err.message : 'Could not check template');
     }
