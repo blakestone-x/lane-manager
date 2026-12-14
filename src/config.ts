@@ -62,8 +62,11 @@ export function savedUsage(tokens: PersistedLane['tokens']) {
 // Check the transcript before it can claim a lane ID or reach the pane.
 // Older saves may lack a transcript or role, but the pane always reads
 // content.length and formats tool names as strings.
-function parseSavedLane(data: string): PersistedLane | null {
-  const lane = JSON.parse(data) as PersistedLane | null;
+function parseSavedLane(data: Buffer): PersistedLane | null {
+  // Accept a leading UTF-8 BOM, but never silently replace damaged bytes
+  // in a transcript or path before choosing which copy to restore.
+  const text = new TextDecoder('utf-8', { fatal: true }).decode(data);
+  const lane = JSON.parse(text) as PersistedLane | null;
   const config = lane?.config;
   if (!lane || typeof config?.id !== 'string' || typeof config.name !== 'string' ||
       typeof config.cwd !== 'string') return null;
@@ -79,7 +82,7 @@ function parseSavedLane(data: string): PersistedLane | null {
 export async function loadLane(id: string): Promise<PersistedLane | null> {
   try {
     const file = path.join(LANES_DIR, `${id}.json`);
-    const data = await fs.readFile(file, 'utf-8');
+    const data = await fs.readFile(file);
     return parseSavedLane(data);
   } catch {
     return null;
@@ -103,7 +106,7 @@ export async function scanSavedLanes(): Promise<{ lanes: PersistedLane[]; skippe
   for (const f of files.sort()) {
     if (!f.endsWith('.json')) continue;
     try {
-      const data = await fs.readFile(path.join(LANES_DIR, f), 'utf-8');
+      const data = await fs.readFile(path.join(LANES_DIR, f));
       const lane = parseSavedLane(data);
       if (!lane || seen.has(lane.config.id)) {
         skipped++;

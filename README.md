@@ -64,8 +64,9 @@ This is the saved restore plan, not a live status check or proof the session
 still exists. Like restore, the list uses the first valid file in filename
 order for each lane ID. Copies with the same ID count toward `skipped`, as
 do unreadable files, missing basic metadata and malformed message logs.
-A damaged log won't block a valid copy with the same lane ID. Distinct lanes can
-share a name. See [Pausing the right pane](#pausing-the-right-pane).
+Saved JSON can use UTF-8 with or without a byte-order mark. Invalid UTF-8 or
+a damaged log won't block a valid copy with the same lane ID. Distinct lanes
+can share a name. See [Pausing the right pane](#pausing-the-right-pane).
 Neither list mode creates storage or starts an agent.
 
 Add `--usage` to either list mode to compare saved counters before restoring.

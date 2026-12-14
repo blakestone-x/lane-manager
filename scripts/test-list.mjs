@@ -241,3 +241,35 @@ test('broken transcripts cannot displace a usable copy or crash the restore pane
   `);
   assert.equal(restore.status, 0, restore.stderr);
 });
+
+test('UTF-8 BOMs are accepted and invalid bytes cannot claim a saved lane ID', t => {
+  const { dir, run, node } = fixture(t);
+  mkdirSync(dir, { recursive: true });
+  const record = (id, name) => JSON.stringify({
+    config: { id, name, cwd: '/demo' }, messages: [{ content: 'hidden' }],
+  });
+  writeFileSync(join(dir, 'a.json'), '\uFEFF' + record('a', 'Café'));
+  const broken = Buffer.from(record('b', 'damaged'));
+  broken[broken.indexOf('hidden')] = 0xff;
+  writeFileSync(join(dir, 'b.json'), broken);
+  writeFileSync(join(dir, 'copy.json'), record('b', 'backup'));
+
+  const result = run('--list', '--json');
+  assert.equal(result.status, 0, result.stderr);
+  assert.deepEqual(JSON.parse(result.stdout), {
+    lanes: [
+      { name: 'Café', cwd: '/demo', lastActivity: null, restore: 'fresh' },
+      { name: 'backup', cwd: '/demo', lastActivity: null, restore: 'fresh' },
+    ],
+    skipped: 1,
+  });
+  const config = new URL('../dist/config.js', import.meta.url).href;
+  const restore = node('--input-type=module', '-e', `
+    import assert from 'node:assert/strict';
+    import { loadLane, listSavedLanes } from ${JSON.stringify(config)};
+    assert.equal((await loadLane('a')).config.name, 'Café');
+    assert.equal(await loadLane('b'), null);
+    assert.deepEqual((await listSavedLanes()).map(lane => lane.config.name), ['Café', 'backup']);
+  `);
+  assert.equal(restore.status, 0, restore.stderr);
+});
