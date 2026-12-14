@@ -330,3 +330,46 @@ test('restore-mode requires a list and known mode, and distinguishes no matches'
   writeFileSync(join(dir, 'a.json'), JSON.stringify({ config: { id: 'a', name: 'A', cwd: '/a' } }));
   assert.equal(run('--list', '--restore-mode', 'resume').stdout.trim(), 'No saved lanes match restore mode: resume.');
 });
+
+test('recent ranks matching lanes after deduplication, preserving ties and unknowns', t => {
+  const { dir, run } = fixture(t);
+  mkdirSync(dir, { recursive: true });
+  for (const [file, id, lastActivity] of [
+    ['a', 'a', undefined], ['b', 'b', 0], ['c', 'c', 30], ['d', 'd', 30],
+    ['e', 'e', '999'], ['f', 'f', 50], ['g', 'g', 100], ['z', 'a', 200],
+  ]) {
+    writeFileSync(join(dir, file + '.json'), JSON.stringify({
+      config: { id, name: file, cwd: '/' + file, sessionId: 'hidden' },
+      sessionEstablished: id === 'g', lastActivity, tokens: { input: 11 },
+    }));
+  }
+  const plain = run('--list', '--recent', '2');
+  assert.equal(plain.status, 0, plain.stderr);
+  assert.match(plain.stdout.trim(), /^g +\/g\r?\nf +\/f$/);
+  const recent = n => {
+    const result = run('--list', '--restore-mode', 'fresh', '--recent', n, '--usage', '--json');
+    assert.equal(result.status, 0, result.stderr);
+    assert.doesNotMatch(result.stdout, /hidden/);
+    const { lanes, skipped } = JSON.parse(result.stdout);
+    assert.equal(skipped, 1);
+    assert.ok(lanes.every(l => l.usage.input === 11));
+    return lanes.map(l => l.name);
+  };
+  assert.deepEqual(recent('2'), ['f', 'c']);
+  assert.deepEqual(recent('10'), ['f', 'c', 'd', 'b', 'a', 'e']);
+  assert.deepEqual(JSON.parse(run('--list', '--json').stdout).lanes.map(l => l.name),
+    ['a', 'b', 'c', 'd', 'e', 'f', 'g']);
+});
+
+test('recent requires a list and a positive safe integer without starting the UI', t => {
+  const { dir, run } = fixture(t);
+  for (const n of ['0', '-1', '1.2', '2x', '1e2', '9007199254740992', '']) {
+    const result = run('--list', '--recent', n);
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /--recent/);
+    assert.equal(result.stdout, '');
+  }
+  assert.match(run('--recent', '2').stderr, /--recent requires --list/);
+  assert.equal(run('--list', '--recent', '1').stdout.trim(), 'No saved lanes.');
+  assert.equal(existsSync(dir), false);
+});

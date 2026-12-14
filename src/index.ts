@@ -19,6 +19,7 @@ async function main() {
     .option('--list', 'list saved lanes and exit')
     .addOption(new Option('--restore-mode <mode>', 'filter the saved restore plan (requires --list)')
       .choices(['resume', 'fresh']))
+    .option('--recent <count>', 'show up to N lanes by most recent saved activity (requires --list)')
     .option('--usage', 'include per-lane saved token and cost counters (requires --list)')
     .option('--json', 'print JSON with --list or --check-template')
     .option('--claude-bin <path>', 'run a specific Claude Code executable instead of the SDK bundled runtime')
@@ -27,6 +28,12 @@ async function main() {
   const opts = program.opts();
 
   if (opts.restoreMode && !opts.list) program.error('--restore-mode requires --list');
+  if (opts.recent !== undefined) {
+    if (!opts.list) program.error('--recent requires --list');
+    if (!/^[1-9][0-9]*$/.test(opts.recent) || !Number.isSafeInteger(Number(opts.recent))) {
+      program.error('--recent requires a positive safe integer');
+    }
+  }
   if (opts.usage && !opts.list) program.error('--usage requires --list');
   if (opts.json && !opts.list && opts.checkTemplate === undefined) {
     program.error('--json requires --list or --check-template');
@@ -51,9 +58,15 @@ async function main() {
 
   if (opts.list) {
     const { lanes: inventory, skipped } = await scanSavedLanes();
-    const saved = opts.restoreMode
+    const matching = opts.restoreMode
       ? inventory.filter(lane => restoreMode(lane) === opts.restoreMode)
       : inventory;
+    // Stable sort retains filename order for ties and unknown timestamps.
+    const activity = (lane: PersistedLane) =>
+      Number.isFinite(lane.lastActivity) ? lane.lastActivity : -Infinity;
+    const saved = opts.recent
+      ? matching.slice().sort((a, b) => activity(b) - activity(a)).slice(0, Number(opts.recent))
+      : matching;
     if (opts.json) {
       // Explicit fields only: never include messages, prompts or session IDs.
       const lanes = saved.map(lane => ({

@@ -77,6 +77,12 @@ attempt to reconnect. This only filters the displayed list, after duplicate
 IDs are resolved. It works with `--json` and `--usage`; filtered-out lanes
 do not count toward `skipped`.
 
+To find the three most recent lanes marked for resume, use
+`lm --list --restore-mode resume --recent 3`. The positive count applies
+after filtering. Newest saved activity comes first, missing timestamps
+come last, and ties keep filename order. This works with `--usage` and
+`--json` and doesn't change which lanes restore or how many files were skipped.
+
 Add `--usage` to either list mode to compare saved counters before restoring.
 `lm --list --usage --json` adds a `usage` object to each lane with `input`,
 `output`, `cacheRead`, `cacheWrite` (tokens) and `costUsd`. Missing or invalid
