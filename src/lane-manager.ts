@@ -3,7 +3,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { Lane } from './lane.js';
 import { LaneConfig, LaneEvent, LaneState, LaneTokenUsage } from './types.js';
 import { saveLane, loadLane, listSavedLanes, deleteSavedLane } from './config.js';
-import { expandHome, loadTemplates, templatesPath } from './templates.js';
+import { expandHome, loadTemplates, selectTemplate, templatesPath } from './templates.js';
 
 export interface LaneManagerOptions {
   claudeExecutable?: string;
@@ -43,7 +43,7 @@ export class LaneManager extends EventEmitter {
 
     if (template) {
       const templates = loadTemplates();
-      const tpl = templates.find((t) => t.name === template);
+      const tpl = selectTemplate(templates, template);
       if (!tpl) {
         const hint = templates.length > 0
           ? `Available: ${templates.map((t) => t.name).join(', ')}`

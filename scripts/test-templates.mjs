@@ -15,7 +15,7 @@ test('templates follow edits, invalid JSON, repairs and deletion without restart
   const { handleCommand } = await import('../dist/commands/handler.js');
   const { Lane } = await import('../dist/lane.js');
   const { LaneManager } = await import('../dist/lane-manager.js');
-  t.mock.method(Lane.prototype, 'start', () => {}); // never start an SDK session
+  const start = t.mock.method(Lane.prototype, 'start', () => {}); // never start an SDK session
   const manager = new LaneManager();
   const list = () => handleCommand('/templates', manager);
 
@@ -39,6 +39,24 @@ test('templates follow edits, invalid JSON, repairs and deletion without restart
   assert.match((await list()).message, /array/i);
   writeFileSync(file, '[{"name":"fixed","cwd":"~/fixed"}]');
   assert.match((await list()).message, /fixed/);
+  const docs = { name: 'docs', cwd: '.', systemPrompt: 'PROMPT_SENTINEL' };
+  const fixed = { name: 'fixed', cwd: '~' };
+  for (const [entries, expected] of [
+    [[docs, { ...docs, cwd: 'other' }], /Duplicate template/],
+    [[{ ...docs, systemPrompt: ['PROMPT_SENTINEL'] }], /string systemPrompt/],
+  ]) {
+    writeFileSync(file, JSON.stringify([...entries, fixed]));
+    const result = await handleCommand('/new third --template docs', manager);
+    assert.equal(result.ok, false);
+    assert.match(result.message, expected);
+    assert.doesNotMatch(result.message, /PROMPT_SENTINEL/);
+    assert.equal(manager.listLanes().length, 2);
+    assert.equal(start.mock.callCount(), 2);
+  }
+  assert.equal((await handleCommand('/new third -t fixed', manager)).ok, true);
+  writeFileSync(file, JSON.stringify([docs]));
+  assert.equal((await handleCommand('/new fourth ~/override -t docs', manager)).ok, true);
+  assert.equal(manager.listLanes().at(-1).cwd, join(home, 'override'));
   unlinkSync(file);
   assert.match((await list()).message, /No templates defined/);
 });

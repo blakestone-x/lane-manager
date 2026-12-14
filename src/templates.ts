@@ -35,16 +35,22 @@ export function loadTemplates(): LaneTemplate[] {
   return parsed.filter(isTemplate).map(normalize);
 }
 
-/** Inspect the default working directory without creating a lane or exposing its prompt. */
-export function checkTemplate(name: string): { cwd: string; hasPrompt: boolean } {
-  const matches = loadTemplates().filter(t => t.name === name);
-  if (!matches.length) throw new Error(`No valid template "${name}" in ${templatesPath()}`);
+/** Select one unambiguous template before either checking it or starting a lane. */
+export function selectTemplate(templates: LaneTemplate[], name: string): LaneTemplate | undefined {
+  const matches = templates.filter(t => t.name === name);
+  if (!matches.length) return undefined;
   if (matches.length > 1) throw new Error(`Duplicate template "${name}" in ${templatesPath()}`);
   const template = matches[0];
   if (template.systemPrompt !== undefined && typeof template.systemPrompt !== 'string') {
     throw new Error(`Template "${name}" needs a string systemPrompt or no systemPrompt`);
   }
+  return template;
+}
 
+/** Inspect the default working directory without creating a lane or exposing its prompt. */
+export function checkTemplate(name: string): { cwd: string; hasPrompt: boolean } {
+  const template = selectTemplate(loadTemplates(), name);
+  if (!template) throw new Error(`No valid template "${name}" in ${templatesPath()}`);
   const cwd = path.resolve(template.cwd);
   let directory: boolean;
   try {

@@ -191,6 +191,9 @@ Relative paths resolve from the launch directory. The check exits nonzero for
 a missing or duplicate template, a non-string prompt, or a missing or unusable
 directory path. It doesn't test agent access or write permissions.
 
+`/new` also rejects duplicate template names and non-string system prompts
+before starting a lane. You can still supply a different working directory.
+
 Edit the file while Lane Manager is running. Both `/templates` and
 `/new <name> --template <template>` read it again on each use. Existing
 lanes keep their original settings.
