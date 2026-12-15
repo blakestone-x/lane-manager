@@ -77,6 +77,13 @@ attempt to reconnect. This only filters the displayed list, after duplicate
 IDs are resolved. It works with `--json` and `--usage`; filtered-out lanes
 do not count toward `skipped`.
 
+To find work by lane name or working directory, run
+`lm --list --find "api.v1" --recent 3`. The search matches a literal substring
+ignoring case, so the dot isn't a wildcard. It never searches prompts,
+messages or session IDs. You can combine it with `--restore-mode`, `--usage`
+and `--json`. Both filters apply after duplicate IDs are resolved and before
+the recent limit.
+
 To find the three most recent lanes marked for resume, use
 `lm --list --restore-mode resume --recent 3`. The positive count applies
 after filtering. Newest saved activity comes first, missing timestamps

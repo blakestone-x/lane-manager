@@ -19,6 +19,7 @@ async function main() {
     .option('--list', 'list saved lanes and exit')
     .addOption(new Option('--restore-mode <mode>', 'filter the saved restore plan (requires --list)')
       .choices(['resume', 'fresh']))
+    .option('--find <text>', 'match saved lane names or directories by substring, ignoring case (requires --list)')
     .option('--recent <count>', 'show up to N lanes by most recent saved activity (requires --list)')
     .option('--usage', 'include per-lane saved token and cost counters (requires --list)')
     .option('--json', 'print JSON with --list or --check-template')
@@ -28,6 +29,11 @@ async function main() {
   const opts = program.opts();
 
   if (opts.restoreMode && !opts.list) program.error('--restore-mode requires --list');
+  const query: string | undefined = opts.find?.toLowerCase();
+  if (query !== undefined) {
+    if (!opts.list) program.error('--find requires --list');
+    if (!query.trim()) program.error('--find requires nonblank text');
+  }
   if (opts.recent !== undefined) {
     if (!opts.list) program.error('--recent requires --list');
     if (!/^[1-9][0-9]*$/.test(opts.recent) || !Number.isSafeInteger(Number(opts.recent))) {
@@ -58,9 +64,11 @@ async function main() {
 
   if (opts.list) {
     const { lanes: inventory, skipped } = await scanSavedLanes();
-    const matching = opts.restoreMode
-      ? inventory.filter(lane => restoreMode(lane) === opts.restoreMode)
-      : inventory;
+    const matching = inventory.filter(lane => {
+      if (opts.restoreMode && restoreMode(lane) !== opts.restoreMode) return false;
+      return query === undefined || lane.config.name.toLowerCase().includes(query)
+        || lane.config.cwd.toLowerCase().includes(query);
+    });
     // Stable sort retains filename order for ties and unknown timestamps.
     const activity = (lane: PersistedLane) =>
       Number.isFinite(lane.lastActivity) ? lane.lastActivity : -Infinity;
@@ -81,7 +89,8 @@ async function main() {
     }
     if (skipped) console.error(`Skipped ${skipped} unreadable, invalid or duplicate lane file(s).`);
     if (saved.length === 0 && inventory.length) {
-      console.log(`No saved lanes match restore mode: ${opts.restoreMode}.`);
+      if (query !== undefined) console.log('No saved lanes match the filters.');
+      else console.log(`No saved lanes match restore mode: ${opts.restoreMode}.`);
     } else if (saved.length === 0 && !skipped) {
       console.log('No saved lanes.');
     } else {

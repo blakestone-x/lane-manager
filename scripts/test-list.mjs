@@ -373,3 +373,42 @@ test('recent requires a list and a positive safe integer without starting the UI
   assert.equal(run('--list', '--recent', '1').stdout.trim(), 'No saved lanes.');
   assert.equal(existsSync(dir), false);
 });
+
+test('find searches only names and folders, after deduplication and before recent', t => {
+  const { dir, run } = fixture(t);
+  mkdirSync(dir, { recursive: true });
+  const save = (file, id, name, cwd, lastActivity, sessionEstablished = false) =>
+    writeFileSync(join(dir, file + '.json'), JSON.stringify({
+      config: { id, name, cwd, sessionId: 'api.v1', systemPrompt: 'api.v1' },
+      messages: [{ content: 'api.v1' }], lastActivity, sessionEstablished,
+    }));
+  save('a', 'a', 'API.v1 docs', '/docs', 1);
+  save('b', 'b', 'Review', '/repo/api.V1', 2);
+  save('c', 'c', 'APIxv1', '/other', 3);
+  save('d', 'd', 'API.v1 live', '/live', 4, true);
+  save('e', 'c', 'API.v1 copy', '/copy', 5);
+  const args = ['--list', '--find', 'api.v1', '--restore-mode', 'fresh'];
+  const plain = run(...args);
+  assert.equal(plain.status, 0, plain.stderr);
+  assert.match(plain.stdout, /^API\.v1 docs +\/docs\r?\nReview +\/repo\/api.V1\s*$/);
+  assert.match(plain.stderr, /Skipped 1/);
+  const json = run(...args, '--recent', '1', '--usage', '--json');
+  assert.equal(json.status, 0, json.stderr);
+  const { lanes, skipped } = JSON.parse(json.stdout);
+  assert.deepEqual(lanes.map(l => l.name), ['Review']);
+  assert.ok(lanes[0].usage);
+  assert.equal(skipped, 1);
+  assert.equal(run('--list', '--find', 'xyz').stdout.trim(), 'No saved lanes match the filters.');
+  assert.deepEqual(JSON.parse(run('--list', '--find', 'xyz', '--json').stdout), { lanes: [], skipped: 1 });
+});
+
+test('find requires a list and nonblank text without creating storage', t => {
+  const { dir, run } = fixture(t);
+  assert.match(run('--find', 'docs').stderr, /--find requires --list/);
+  for (const value of ['', '   ']) {
+    const result = run('--list', '--find', value);
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /--find requires nonblank text/);
+  }
+  assert.equal(existsSync(dir), false);
+});
