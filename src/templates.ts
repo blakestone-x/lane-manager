@@ -16,17 +16,24 @@ export function templatesPath(): string {
  * This keeps long-running sessions current without a watcher or stale prompts.
  */
 export function loadTemplates(): LaneTemplate[] {
-  let raw: string;
+  let raw: Buffer;
   try {
-    raw = readFileSync(TEMPLATES_FILE, 'utf-8');
+    raw = readFileSync(TEMPLATES_FILE);
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code === 'ENOENT') return [];
     throw new Error(`Could not read ${TEMPLATES_FILE}`);
   }
 
+  // Reject corrupt bytes instead of silently substituting characters in a prompt or path.
+  let text: string;
+  try {
+    text = new TextDecoder('utf-8', { fatal: true }).decode(raw);
+  } catch {
+    throw new Error(`Invalid UTF-8 in ${TEMPLATES_FILE}`);
+  }
   let parsed: unknown;
   try {
-    parsed = JSON.parse(raw.replace(/^\uFEFF/, ''));
+    parsed = JSON.parse(text);
   } catch {
     // JSON.parse errors can contain fragments of a template's system prompt.
     throw new Error(`Invalid JSON in ${TEMPLATES_FILE}`);

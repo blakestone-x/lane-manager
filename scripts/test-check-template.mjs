@@ -125,3 +125,19 @@ test('JSON preflight keeps failures off stdout and rejects list-only options', t
     assert.match(result.stderr, error);
   }
 });
+
+test('preflight rejects damaged prompt bytes but accepts a literal replacement character', t => {
+  const { write, check } = fixture(t);
+  const prefix = '\uFEFF[{"name":"docs","cwd":".","systemPrompt":"PROMPT_SENTINEL';
+  const suffix = '"}]';
+  write(Buffer.concat([Buffer.from(prefix), Buffer.from([0xff]), Buffer.from(suffix)]));
+  const invalid = check('--json');
+  assert.equal(invalid.status, 1);
+  assert.equal(invalid.stdout, '');
+  assert.match(invalid.stderr, /Invalid UTF-8/);
+
+  write(prefix + '\uFFFD' + suffix);
+  const repaired = check('--json');
+  assert.equal(repaired.status, 0, repaired.stderr);
+  assert.equal(JSON.parse(repaired.stdout).hasPrompt, true);
+});

@@ -185,7 +185,7 @@ reopening saved lanes.
 
 ## Templates
 
-Templates are user-defined shortcuts for lanes you spawn often. Put a JSON array in `~/.lane-manager/templates.json`:
+Templates are user-defined shortcuts for lanes you spawn often. Save a JSON array as UTF-8 (with or without a BOM) in `~/.lane-manager/templates.json`:
 
 ```json
 [

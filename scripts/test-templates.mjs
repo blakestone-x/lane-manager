@@ -35,6 +35,10 @@ test('templates follow edits, invalid JSON, repairs and deletion without restart
   assert.doesNotMatch(invalid.message, /not for display/);
   assert.equal((await handleCommand('/new third --template docs', manager)).ok, false);
   assert.equal(manager.listLanes().length, 2);
+  writeFileSync(file, Buffer.from('[{"name":"docs","cwd":".","systemPrompt":"bad\xff"}]', 'latin1'));
+  assert.match((await list()).message, /Invalid UTF-8/);
+  assert.equal((await handleCommand('/new third --template docs', manager)).ok, false);
+  assert.equal(start.mock.callCount(), 2);
   writeFileSync(file, '{}');
   assert.match((await list()).message, /array/i);
   writeFileSync(file, '[{"name":"fixed","cwd":"~/fixed"}]');
