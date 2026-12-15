@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { promises as fs } from 'fs';
 import path from 'path';
 import os from 'os';
@@ -61,7 +61,22 @@ export async function saveLane(lane: PersistedLane): Promise<void> {
     if (await isStopped(id)) return;
     await ensureConfigDir();
     const file = path.join(LANES_DIR, `${id}.json`);
-    await fs.writeFile(file, JSON.stringify(lane, null, 2), 'utf-8');
+    // Never truncate the last good snapshot. Stage beside it for a single
+    // rename; inventory ignores even a crash-left partial .tmp file.
+    const data = JSON.stringify(lane, null, 2);
+    const temp = path.join(LANES_DIR, `.save-${randomUUID()}.tmp`);
+    const handle = await fs.open(temp, 'wx', 0o600);
+    try {
+      try {
+        await handle.writeFile(data, 'utf-8');
+      } finally {
+        await handle.close();
+      }
+      await fs.rename(temp, file);
+    } catch (err) {
+      await fs.unlink(temp).catch(() => {});
+      throw err;
+    }
   });
 }
 

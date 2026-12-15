@@ -134,3 +134,41 @@ test('extra targets never stop a lane or write a stop marker', async () => {
   assert.equal((await handleCommand('/rm  review  ', manager)).ok, true);
   assert.equal(manager.getLane('a'), null);
 });
+
+test('partial autosave retains the previous snapshot for list and restore, then recovers', async t => {
+  rmSync(join(dir, 'copy.json'));
+  const primary = readFileSync(join(dir, 'a.json'));
+  const open = fs.open;
+  const fault = t.mock.method(fs, 'open', async (...args) => {
+    const handle = await open(...args);
+    const write = handle.writeFile.bind(handle);
+    t.mock.method(handle, 'writeFile', async data => {
+      await write(data.slice(0, 8));
+      const result = inventory();
+      assert.equal(result.status, 0, result.stderr);
+      assert.deepEqual(JSON.parse(result.stdout), {
+        lanes: [{ name: 'review', cwd: '/main', lastActivity: null, restore: 'fresh' }],
+        skipped: 0,
+      });
+      throw new Error('disk full');
+    });
+    return handle;
+  });
+  const update = record('a', '/updated');
+  await assert.rejects(saveLane(update), /disk full/);
+  fault.mock.restore();
+  assert.deepEqual(await fs.readdir(dir), ['a.json']);
+  assert.deepEqual(readFileSync(join(dir, 'a.json')), primary);
+  assert.deepEqual(await loadLane('a'), record('a', '/main'));
+  await saveLane(update);
+  assert.deepEqual(await loadLane('a'), update);
+  assert.deepEqual(await fs.readdir(dir), ['a.json']);
+});
+
+test('failed replacement does not discard the original or leak a staged file', async t => {
+  const primary = readFileSync(join(dir, 'a.json'));
+  t.mock.method(fs, 'rename', async () => { throw new Error('file busy'); });
+  await assert.rejects(saveLane(record('a', '/updated')), /file busy/);
+  assert.deepEqual(readFileSync(join(dir, 'a.json')), primary);
+  assert.deepEqual((await fs.readdir(dir)).sort(), ['a.json', 'copy.json']);
+});

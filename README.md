@@ -179,6 +179,13 @@ Verified on Linux with lane startup, pause and resume stubbed out. This checks
 command routing, not Windows input or live agent behavior. [CI built the fix on Node 20 and 22](https://github.com/blakestone-x/lane-manager/actions/runs/49110863410)
 but did not run the test.
 
+### Interrupted autosaves
+
+Lane Manager writes each update to a temporary file before replacing the
+saved lane. If a write fails (for example, the disk fills up), the previous
+snapshot remains available to `lm --list` and restore. Changes since that
+snapshot may be lost. Both commands ignore leftover `.tmp` files.
+
 ### Stopping a lane across restarts
 
 Unlike `/quit`, a successful `/kill` (or `/rm`) excludes that lane ID from
