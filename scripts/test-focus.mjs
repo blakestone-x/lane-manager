@@ -35,3 +35,23 @@ test('pause and resume target the focused pane when restored names repeat', asyn
   assert.equal((await run('/resume docs')).ok, true);
   assert.deepEqual(calls, [['pause', 'b'], ['resume', 'b'], ['pause', 'c'], ['resume', 'c']]);
 });
+
+test('malformed lane commands do not change focus, activity or restore all lanes', async () => {
+  const { handleCommand } = await import('../dist/commands/handler.js');
+  const calls = [];
+  const manager = {
+    setActiveLane: () => calls.push('switch'),
+    pauseLane: () => calls.push('pause'),
+    resumeLane: () => calls.push('resume'),
+    restoreAll: () => calls.push('restore'),
+  };
+  for (const input of ['/switch api docs', '/focus api docs', '/pause api docs', '/resume api docs', '/restore api']) {
+    const result = await handleCommand(input, manager);
+    assert.equal(result.ok, false, input);
+    assert.match(result.message, /Usage:/);
+  }
+  assert.deepEqual(calls, []);
+  assert.equal((await handleCommand('/focus api', manager)).ok, true);
+  assert.equal((await handleCommand('/restore ', manager)).ok, true);
+  assert.deepEqual(calls, ['switch', 'restore']);
+});

@@ -43,6 +43,7 @@ export async function handleCommand(
     case 'send':
       return cmdSend(input, manager);
     case 'restore':
+      if (args.length) return { ok: false, message: 'Usage: /restore (restores all saved lanes)' };
       return cmdRestore(manager);
     default:
       return { ok: false, message: `Unknown command: /${cmd}. Try /help.` };
@@ -92,7 +93,7 @@ function cmdNew(args: string[], manager: LaneManager): CommandResult {
 }
 
 function cmdSwitch(args: string[], manager: LaneManager): CommandResult {
-  if (args.length === 0) return { ok: false, message: 'Usage: /switch <name>' };
+  if (args.length !== 1) return { ok: false, message: 'Usage: /switch <name>' };
   const ok = manager.setActiveLane(args[0]);
   return ok
     ? { ok: true, message: `Switched to ${args[0]}` }
@@ -111,7 +112,7 @@ function cmdList(manager: LaneManager): CommandResult {
 }
 
 async function cmdKill(args: string[], manager: LaneManager): Promise<CommandResult> {
-  if (args.length === 0) return { ok: false, message: 'Usage: /kill <name>' };
+  if (args.length !== 1) return { ok: false, message: 'Usage: /kill <name>' };
   let ok: boolean;
   try {
     ok = await manager.killLane(args[0]);
@@ -124,6 +125,7 @@ async function cmdKill(args: string[], manager: LaneManager): Promise<CommandRes
 }
 
 function cmdPauseResume(command: 'pause' | 'resume', args: string[], manager: LaneManager): CommandResult {
+  if (args.length > 1) return { ok: false, message: `Usage: /${command} [name]` };
   // Names can repeat after restore. Tab focuses a lane by ID, not by name.
   const focused = args.length === 0 ? manager.getActiveLane() : null;
   const target = focused?.id ?? args[0];

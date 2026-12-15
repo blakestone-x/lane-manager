@@ -117,3 +117,20 @@ test('stopping a lane restored from a copy preserves unrelated canonical content
   assert.equal(await restarted.restoreAll(), 1);
   assert.equal(restarted.getActiveLane().id, 'other');
 });
+
+test('extra targets never stop a lane or write a stop marker', async () => {
+  const manager = new LaneManager();
+  assert.equal(await manager.restoreAll(), 1);
+  for (const input of ['/kill review notes', '/rm a\tnotes']) {
+    const result = await handleCommand(input, manager);
+    assert.equal(result.ok, false, input);
+    assert.match(result.message, /Usage:/);
+    assert.equal(manager.getLane('a').name, 'review');
+    assert.equal(existsSync(join(dir, 'a.json')), true);
+    const listed = inventory();
+    assert.equal(listed.status, 0, listed.stderr);
+    assert.equal(JSON.parse(listed.stdout).lanes.length, 1);
+  }
+  assert.equal((await handleCommand('/rm  review  ', manager)).ok, true);
+  assert.equal(manager.getLane('a'), null);
+});

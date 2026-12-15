@@ -159,6 +159,10 @@ Quote template names containing spaces or starting with a dash, e.g.
 `/new docs --template "API review"`. Missing template or model values
 stop the command before a lane starts.
 
+Use one lane name at a time for `/switch`, `/kill`, `/pause` and `/resume`.
+For example, `/kill api docs` stops neither lane. `/restore` takes no arguments:
+`/restore api` shows usage instead of starting every saved lane.
+
 ### Pausing the right pane
 
 If two restored lanes share a name, use **Tab** to focus the one you want,
