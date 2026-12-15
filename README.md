@@ -86,8 +86,10 @@ the recent limit.
 
 To find the three most recent lanes marked for resume, use
 `lm --list --restore-mode resume --recent 3`. The positive count applies
-after filtering. Newest saved activity comes first, missing timestamps
-come last, and ties keep filename order. This works with `--usage` and
+after filtering. Newest saved activity comes first. Missing or invalid timestamps
+come last and appear as `null` in JSON. Only nonnegative whole milliseconds
+within JavaScript’s Date range count, including zero. Ties keep filename
+order. This works with `--usage` and
 `--json` and doesn't change which lanes restore or how many files were skipped.
 
 Add `--usage` to either list mode to compare saved counters before restoring.

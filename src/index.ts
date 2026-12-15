@@ -7,6 +7,13 @@ function restoreMode({ config, sessionEstablished }: PersistedLane) {
   return sessionEstablished === true && config.sessionId ? 'resume' : 'fresh';
 }
 
+// Lane activity comes from Date.now(). Keep malformed dates out of both
+// the recent ranking and the machine-readable inventory without dropping lanes.
+function savedActivity({ lastActivity }: PersistedLane): number | null {
+  return Number.isInteger(lastActivity) && lastActivity >= 0 && Number.isFinite(new Date(lastActivity).getTime())
+    ? lastActivity : null;
+}
+
 async function main() {
   const program = new Command();
   program
@@ -70,8 +77,7 @@ async function main() {
         || lane.config.cwd.toLowerCase().includes(query);
     });
     // Stable sort retains filename order for ties and unknown timestamps.
-    const activity = (lane: PersistedLane) =>
-      Number.isFinite(lane.lastActivity) ? lane.lastActivity : -Infinity;
+    const activity = (lane: PersistedLane) => savedActivity(lane) ?? -1;
     const saved = opts.recent
       ? matching.slice().sort((a, b) => activity(b) - activity(a)).slice(0, Number(opts.recent))
       : matching;
@@ -80,7 +86,7 @@ async function main() {
       const lanes = saved.map(lane => ({
         name: lane.config.name,
         cwd: lane.config.cwd,
-        lastActivity: Number.isFinite(lane.lastActivity) ? lane.lastActivity : null,
+        lastActivity: savedActivity(lane),
         restore: restoreMode(lane),
         ...(opts.usage ? { usage: savedUsage(lane.tokens) } : {}),
       }));

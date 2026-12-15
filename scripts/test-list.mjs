@@ -412,3 +412,25 @@ test('find requires a list and nonblank text without creating storage', t => {
   }
   assert.equal(existsSync(dir), false);
 });
+
+test('invalid activity cannot take a recent slot ahead of a dated lane', t => {
+  const { dir, run } = fixture(t);
+  mkdirSync(dir, { recursive: true });
+  for (const [id, lastActivity] of [
+    ['overflow', 1e30], ['fraction', 300.5], ['negative', -1], ['epoch', 0], ['dated', 100],
+  ]) {
+    writeFileSync(join(dir, id + '.json'), JSON.stringify({
+      config: { id, name: id, cwd: '/demo' }, lastActivity,
+    }));
+  }
+  const plain = run('--list', '--recent', '1');
+  assert.equal(plain.status, 0, plain.stderr);
+  assert.match(plain.stdout.trim(), /^dated +\/demo$/);
+  const { lanes, skipped } = JSON.parse(run('--list', '--recent', '5', '--json').stdout);
+  assert.equal(skipped, 0);
+  assert.deepEqual(lanes.map(l => [l.name, l.lastActivity]), [
+    ['dated', 100], ['epoch', 0], ['fraction', null], ['negative', null], ['overflow', null],
+  ]);
+  const all = JSON.parse(run('--list', '--json').stdout);
+  assert.equal(all.lanes.find(l => l.name === 'overflow').lastActivity, null);
+});
