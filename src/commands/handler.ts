@@ -33,7 +33,7 @@ export async function handleCommand(
     case 'resume':
       return cmdPauseResume(cmd, args, manager);
     case 'bridge':
-      return cmdBridge(args, manager);
+      return cmdBridge(input, manager);
     case 'status':
       return cmdStatus(manager);
     case 'templates':
@@ -41,7 +41,7 @@ export async function handleCommand(
     case 'help':
       return cmdHelp();
     case 'send':
-      return cmdSend(args, manager);
+      return cmdSend(input, manager);
     case 'restore':
       return cmdRestore(manager);
     default:
@@ -127,10 +127,11 @@ function cmdPauseResume(command: 'pause' | 'resume', args: string[], manager: La
   return { ok: true, message: `${action} ${focused?.name ?? target}` };
 }
 
-function cmdBridge(args: string[], manager: LaneManager): CommandResult {
-  if (args.length < 3) return { ok: false, message: 'Usage: /bridge <from> <to> <message>' };
-  const [from, to, ...msg] = args;
-  const ok = manager.bridge(from, to, msg.join(' '));
+function cmdBridge(input: string, manager: LaneManager): CommandResult {
+  const match = /^\/bridge\s+(\S+)\s+(\S+)\s+(.+)$/s.exec(input.trimEnd());
+  if (!match) return { ok: false, message: 'Usage: /bridge <from> <to> <message>' };
+  const [, from, to, message] = match;
+  const ok = manager.bridge(from, to, message);
   return ok
     ? { ok: true, message: `Bridged ${from} → ${to}` }
     : { ok: false, message: `Bridge failed — check lane names` };
@@ -165,11 +166,12 @@ function cmdTemplates(): CommandResult {
   return { ok: true, message: `Templates:\n${lines.join('\n')}` };
 }
 
-function cmdSend(args: string[], manager: LaneManager): CommandResult {
-  if (args.length < 2) return { ok: false, message: 'Usage: /send <name> <message>' };
-  const [target, ...msg] = args;
+function cmdSend(input: string, manager: LaneManager): CommandResult {
+  const match = /^\/send\s+(\S+)\s+(.+)$/s.exec(input.trimEnd());
+  if (!match) return { ok: false, message: 'Usage: /send <name> <message>' };
+  const [, target, message] = match;
   try {
-    manager.sendTo(target, msg.join(' '));
+    manager.sendTo(target, message);
     return { ok: true, message: `Sent to ${target}` };
   } catch (err: any) {
     return { ok: false, message: err.message };

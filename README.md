@@ -237,6 +237,9 @@ wire up a new /api/health route and return {ok:true,ts}
 read the middleware docs and summarize how request logging works
 ```
 
+Both `/send` and `/bridge` preserve spacing inside the message. For example,
+`/send docs Compare "a  b" with "a b"` keeps the two strings distinct.
+
 Bridge a finding:
 
 ```
@@ -264,7 +267,7 @@ Bridge a finding:
 
 ## Testing
 
-Run the offline tests with `npm run build && node --test scripts/test-list.mjs scripts/test-templates.mjs scripts/test-check-template.mjs scripts/test-focus.mjs scripts/test-new.mjs scripts/test-stop.mjs`.
+Run the offline tests with `npm run build && node --test scripts/test-list.mjs scripts/test-templates.mjs scripts/test-check-template.mjs scripts/test-focus.mjs scripts/test-new.mjs scripts/test-stop.mjs scripts/test-messages.mjs`.
 They use synthetic saved lanes in temporary home directories.
 
 Two live smoke tests exercise the session layer end to end and spend real tokens:
