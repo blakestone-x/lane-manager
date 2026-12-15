@@ -36,3 +36,26 @@ test('/new refuses ambiguous or unfinished paths before creating a lane', async 
   }
   assert.deepEqual(created, []);
 });
+
+test('/new refuses missing option values instead of starting with defaults or swallowing flags', async () => {
+  const { created, run } = fixture();
+  for (const flag of ['--template', '-t', '--model', '-m']) {
+    for (const suffix of ['', ' --model opus', ' -t api', ' --no-bypass', ' ""', ' "  "', ' "unfinished']) {
+      const input = '/new docs ' + flag + suffix;
+      const result = await run(input);
+      assert.equal(result.ok, false, input);
+      assert.ok(result.message.includes(flag), result.message);
+    }
+  }
+  assert.deepEqual(created, []);
+});
+
+test('/new passes quoted template names intact and keeps the directory separate', async () => {
+  const { created, run } = fixture();
+  assert.equal((await run('/new docs -t "API  review" "~/My Docs" -m "sonnet"')).ok, true);
+  assert.equal(created[0].template, 'API  review');
+  assert.equal(created[0].cwd, '~/My Docs');
+  assert.equal(created[0].model, 'sonnet');
+  assert.equal((await run('/new docs --template "-draft"')).ok, true);
+  assert.equal(created[1].template, '-draft');
+});

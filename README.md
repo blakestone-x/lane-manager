@@ -155,6 +155,9 @@ paths and the default working directory use the folder you launched from.
 In the command bar, put double quotes around a working directory with spaces:
 `/new docs "~/My Projects/docs"` or `/new docs "C:\Work Files\Docs" --model sonnet`.
 Backslashes are literal. Keep lane names to one word.
+Quote template names containing spaces or starting with a dash, e.g.
+`/new docs --template "API review"`. Missing template or model values
+stop the command before a lane starts.
 
 ### Pausing the right pane
 

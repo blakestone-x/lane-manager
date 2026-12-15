@@ -17,7 +17,7 @@ export async function handleCommand(
 
   switch (cmd) {
     case 'new':
-      // Keep quotes until we know a token is a directory, not an option.
+      // Keep quotes until we know a token is a value, not an option.
       // Backslashes in Windows paths are literal, not shell escapes.
       return cmdNew(input.slice('/new'.length).match(/"[^"]*"(?=\s|$)|\S+/g) ?? [], manager);
     case 'switch':
@@ -62,9 +62,16 @@ function cmdNew(args: string[], manager: LaneManager): CommandResult {
 
   for (let i = 1; i < args.length; i++) {
     const a = args[i];
-    if (a === '--template' || a === '-t') template = args[++i];
-    else if (a === '--model' || a === '-m') model = args[++i];
-    else if (a === '--bypass') bypass = true;
+    const isTemplate = a === '--template' || a === '-t';
+    if (isTemplate || a === '--model' || a === '-m') {
+      const raw = args[++i];
+      const value = raw?.startsWith('"') ? /^"([^"]*)"$/.exec(raw)?.[1] : raw;
+      if (!value?.trim() || raw.startsWith('-') || value.includes('"')) {
+        return { ok: false, message: `Expected a ${isTemplate ? 'template name' : 'model alias'} after ${a}.` };
+      }
+      if (isTemplate) template = value;
+      else model = value;
+    } else if (a === '--bypass') bypass = true;
     else if (a === '--no-bypass') bypass = false;
     else {
       const path = /^"([^"]+)"$/.exec(a)?.[1];
