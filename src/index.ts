@@ -35,7 +35,12 @@ async function main() {
     .option('--list', 'list saved lanes and exit')
     .addOption(new Option('--restore-mode <mode>', 'filter the saved restore plan (requires --list)')
       .choices(['resume', 'fresh']))
-    .option('--find <text>', 'match saved lane names or directories by substring, ignoring case (requires --list)')
+    // Use Commander's optional-value parsing to leave following flags alone,
+    // but require text on every occurrence, including repeated searches.
+    .option('--find [text]', 'match names or directories ignoring case (requires text and --list; use --find=-term for a leading dash)')
+    .on('option:find', (value: string | null) => {
+      if (!value?.trim()) program.error('--find requires nonblank text; use --find=-term for a leading dash');
+    })
     .option('--recent <count>', 'show up to N lanes by most recent saved activity (requires --list)')
     .option('--usage', 'include per-lane saved token and cost counters (requires --list)')
     .option('--json', 'print JSON with --list or --check-template')
@@ -49,10 +54,7 @@ async function main() {
 
   if (opts.restoreMode && !opts.list) program.error('--restore-mode requires --list');
   const query: string | undefined = opts.find?.toLowerCase();
-  if (query !== undefined) {
-    if (!opts.list) program.error('--find requires --list');
-    if (!query.trim()) program.error('--find requires nonblank text');
-  }
+  if (query !== undefined && !opts.list) program.error('--find requires --list');
   if (opts.recent !== undefined) {
     if (!opts.list) program.error('--recent requires --list');
     if (!/^[1-9][0-9]*$/.test(opts.recent) || !Number.isSafeInteger(Number(opts.recent))) {

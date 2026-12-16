@@ -504,3 +504,20 @@ test('missing launch values cannot consume list or restore switches', t => {
   assert.deepEqual(JSON.parse(valid.stdout), { lanes: [], skipped: 0 });
   assert.equal(existsSync(dir), false);
 });
+
+test('missing find text cannot swallow output flags; equals allows literal flags', t => {
+  const { dir, run } = fixture(t);
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(dir, 'demo.json'), JSON.stringify({
+    config: { id: 'demo', name: 'demo--json', cwd: '/demo' },
+  }));
+  for (const args of [[], ['--json'], ['--usage'], ['--find', 'demo']]) {
+    const result = run('--list', '--find', ...args);
+    assert.equal(result.status, 1);
+    assert.equal(result.stdout, '');
+    assert.match(result.stderr, /--find requires nonblank text/);
+  }
+  const literal = run('--list', '--find=--json', '--json');
+  assert.equal(literal.status, 0);
+  assert.deepEqual(JSON.parse(literal.stdout).lanes.map(l => l.name), ['demo--json']);
+});

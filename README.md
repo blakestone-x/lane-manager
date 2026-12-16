@@ -91,7 +91,8 @@ To find work by lane name or working directory, run
 ignoring case, so the dot isn't a wildcard. It never searches prompts,
 messages or session IDs. You can combine it with `--restore-mode`, `--usage`
 and `--json`. Both filters apply after duplicate IDs are resolved and before
-the recent limit.
+the recent limit. For text starting with a dash, use `lm --list --find=-term`
+so a missing search value cannot silently consume the next flag.
 
 To find the three most recent lanes marked for resume, use
 `lm --list --restore-mode resume --recent 3`. The positive count applies
