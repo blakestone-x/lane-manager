@@ -455,3 +455,22 @@ test('unquoted extra words cannot silently broaden searches or select the wrong 
     assert.match(result.stderr, /quote values containing spaces/i);
   }
 });
+
+test('missing launch values cannot consume list or restore switches', t => {
+  const { dir, run } = fixture(t);
+  for (const args of [
+    ['--model', '--list'], ['-m', '--no-restore', '--list'],
+    ['--claude-bin', '--list'], ['--claude-bin', '--no-restore', '--list'],
+    ['--model=', '--list'], ['--claude-bin', '  ', '--list'],
+    ['--model', '--list', '--model', 'opus', '--list'],
+  ]) {
+    const result = run(...args);
+    assert.equal(result.status, 1, result.stderr);
+    assert.equal(result.stdout, '');
+    assert.match(result.stderr, /Expected a nonblank value/);
+  }
+  const valid = run('-m', 'my-model', '--claude-bin', './-custom path', '--list', '--json');
+  assert.equal(valid.status, 0, valid.stderr);
+  assert.deepEqual(JSON.parse(valid.stdout), { lanes: [], skipped: 0 });
+  assert.equal(existsSync(dir), false);
+});

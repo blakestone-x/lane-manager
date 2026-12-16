@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { Command, Option } from 'commander';
+import { Command, InvalidArgumentError, Option } from 'commander';
 import { getGlobalConfig, ensureConfigDir, savedUsage, scanSavedLanes } from './config.js';
 import type { PersistedLane } from './types.js';
 
@@ -14,13 +14,22 @@ function savedActivity({ lastActivity }: PersistedLane): number | null {
     ? lastActivity : null;
 }
 
+// Commander accepts the next option as a required value. Never swallow
+// --list or --no-restore and accidentally proceed with interactive restore.
+function launchValue(value: string): string {
+  if (!value.trim() || value.startsWith('-')) {
+    throw new InvalidArgumentError('Expected a nonblank value that does not start with a dash.');
+  }
+  return value;
+}
+
 async function main() {
   const program = new Command();
   program
     .name('lane-manager')
     .description('Multi-lane orchestrator tiling concurrent Claude Agent SDK sessions side-by-side')
     .version('0.2.0')
-    .option('-m, --model <model>', 'default model alias for new lanes (sonnet, opus, etc.)')
+    .option('-m, --model <model>', 'default model alias for new lanes (sonnet, opus, etc.)', launchValue)
     .option('--no-restore', 'do not auto-restore saved lanes')
     .option('--check-template <name>', 'check a template and its directory without starting any lanes')
     .option('--list', 'list saved lanes and exit')
@@ -30,7 +39,7 @@ async function main() {
     .option('--recent <count>', 'show up to N lanes by most recent saved activity (requires --list)')
     .option('--usage', 'include per-lane saved token and cost counters (requires --list)')
     .option('--json', 'print JSON with --list or --check-template')
-    .option('--claude-bin <path>', 'run a specific Claude Code executable instead of the SDK bundled runtime')
+    .option('--claude-bin <path>', 'run a specific Claude Code executable instead of the SDK bundled runtime', launchValue)
     .parse();
 
   if (program.args.length) {

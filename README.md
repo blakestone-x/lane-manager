@@ -60,7 +60,10 @@ lm --model opus       # override default model alias for new lanes
 
 The CLI takes options only. Quote multiword values, e.g. `lm --list --find "Demo Project"`
 or `lm --check-template "API Review"`. Extra words now stop the command rather
-than silently shortening the search or template name.
+than silently shortening the search or template name. Both `--model` and
+`--claude-bin` reject blank or dash-prefixed values so a missing argument
+can't consume `--list` or `--no-restore`. Use a path like `./-custom` for
+an executable whose name starts with a dash.
 
 `lm --list --json` returns `{lanes, skipped}`. Each lane includes `name`, `cwd`,
 `lastActivity` (Unix milliseconds or `null`), and `restore` (`resume` or `fresh`).
