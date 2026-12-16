@@ -274,6 +274,36 @@ test('UTF-8 BOMs are accepted and invalid bytes cannot claim a saved lane ID', t
   assert.equal(restore.status, 0, restore.stderr);
 });
 
+test('invalid saved model or prompt cannot displace a usable lane at restore', t => {
+  const { dir, run, node } = fixture(t);
+  mkdirSync(dir, { recursive: true });
+  for (const [name, id, fields] of [
+    ['a', 'review', { model: ['sonnet'] }],
+    ['b', 'docs', { systemPrompt: { text: 'hidden' } }],
+    ['c', 'review', { model: 'sonnet', systemPrompt: 'hidden' }],
+    ['d', 'docs', {}],
+  ]) {
+    writeFileSync(join(dir, name + '.json'), JSON.stringify({
+      config: { id, name, cwd: '/demo', ...fields },
+    }));
+  }
+  const result = run('--list', '--json');
+  assert.equal(result.status, 0, result.stderr);
+  assert.deepEqual(JSON.parse(result.stdout), {
+    lanes: ['c', 'd'].map(name => ({ name, cwd: '/demo', lastActivity: null, restore: 'fresh' })),
+    skipped: 2,
+  });
+  const config = new URL('../dist/config.js', import.meta.url).href;
+  const restore = node('--input-type=module', '-e', `
+    import assert from 'node:assert/strict';
+    import { loadLane, listSavedLanes } from ${JSON.stringify(config)};
+    assert.equal(await loadLane('a'), null);
+    assert.equal(await loadLane('b'), null);
+    assert.deepEqual((await listSavedLanes()).map(lane => lane.config.name), ['c', 'd']);
+  `);
+  assert.equal(restore.status, 0, restore.stderr);
+});
+
 test('invalid resume IDs cannot hide usable copies or advertise a resumable lane', t => {
   const { dir, run } = fixture(t);
   mkdirSync(dir, { recursive: true });

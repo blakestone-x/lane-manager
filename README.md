@@ -71,6 +71,8 @@ This is the saved restore plan, not a live status check or proof the session
 still exists. Like restore, the list uses the first valid file in filename
 order for each lane ID. Copies with the same ID count toward `skipped`, as
 do unreadable files, missing basic metadata and malformed message logs.
+Saved `model` and `systemPrompt` values are optional. If either is present
+but not a string, restore skips that copy rather than dropping the setting.
 A save that would resume with a non-string or whitespace-only session ID is
 skipped before comparing copies. Missing IDs still start fresh.
 Saved JSON can use UTF-8 with or without a byte-order mark. Invalid UTF-8 or

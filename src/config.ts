@@ -104,6 +104,10 @@ function parseSavedLane(data: Buffer): PersistedLane | null {
   const config = lane?.config;
   if (!lane || typeof config?.id !== 'string' || typeof config.name !== 'string' ||
       typeof config.cwd !== 'string') return null;
+  // Both fresh and resumed lanes pass these options directly to the SDK.
+  // Reject the copy rather than silently dropping its instructions or model.
+  if ((config.model !== undefined && typeof config.model !== 'string') ||
+      (config.systemPrompt !== undefined && typeof config.systemPrompt !== 'string')) return null;
   // Validate only IDs that restore would actually pass to resume. Legacy
   // saves without an ID and unestablished sessions still start fresh.
   if (lane.sessionEstablished === true && config.sessionId &&
