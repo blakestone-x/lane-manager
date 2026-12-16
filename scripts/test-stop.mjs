@@ -172,3 +172,43 @@ test('failed replacement does not discard the original or leak a staged file', a
   assert.deepEqual(readFileSync(join(dir, 'a.json')), primary);
   assert.deepEqual((await fs.readdir(dir)).sort(), ['a.json', 'copy.json']);
 });
+
+test('ambiguous stops preserve both lanes until an exact ID is chosen', async () => {
+  write('b.json', record('b', '/second'));
+  const manager = new LaneManager();
+  assert.equal(await manager.restoreAll(), 2);
+  const run = input => handleCommand(input, manager);
+  const listed = () => {
+    const result = inventory();
+    assert.equal(result.status, 0, result.stderr);
+    return JSON.parse(result.stdout).lanes.map(l => l.cwd).sort();
+  };
+  for (const input of ['/kill review', '/rm review']) {
+    const result = await run(input);
+    assert.equal(result.ok, false, input);
+    assert.match(result.message, /ambiguous.*\/list.*--id/i);
+  }
+  assert.equal(manager.listLanes().length, 2);
+  assert.equal(existsSync(stops), false);
+  assert.deepEqual(listed(), ['/main', '/second']);
+  const { message } = await run('/list');
+  assert.match(message, /review.*id=a.*\/main/);
+  assert.match(message, /review.*id=b.*\/second/);
+  assert.equal((await run('/rm --id b')).ok, true);
+  assert.deepEqual(listed(), ['/main']);
+  assert.equal((await run('/kill review')).ok, true); // unique again
+  assert.deepEqual(listed(), []);
+});
+
+test('an ID matching another lane name requires an explicit stop by ID', async () => {
+  write('b.json', { config: { id: 'b', name: 'a', cwd: '/second' } });
+  const manager = new LaneManager();
+  assert.equal(await manager.restoreAll(), 2);
+  for (const input of ['/kill a', '/rm --id', '/kill --id review', '/kill --id a b']) {
+    assert.equal((await handleCommand(input, manager)).ok, false, input);
+  }
+  assert.equal(manager.listLanes().length, 2);
+  assert.equal((await handleCommand('/kill --id a', manager)).ok, true);
+  assert.equal((await handleCommand('/kill --id a', manager)).ok, false); // no name fallback
+  assert.equal(manager.getLane('b').name, 'a');
+});

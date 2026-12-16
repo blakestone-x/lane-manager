@@ -150,7 +150,7 @@ paths and the default working directory use the folder you launched from.
 | `/new <name> [cwd] [--template <name>] [--model <alias>] [--bypass]` | Spawn a new lane |
 | `/switch <name>` | Focus a different lane |
 | `/list` (or `/ls`) | List all lanes |
-| `/kill <name>` | Stop and remove a lane |
+| `/kill <name>` or `/kill --id <id>` | Stop and remove one lane |
 | `/pause [name]` | Pause a lane (default: focused) |
 | `/resume [name]` | Resume a paused lane (default: focused) |
 | `/bridge <from> <to> <msg>` | Inject context from one lane into another |
@@ -196,6 +196,12 @@ snapshot remains available to `lm --list` and restore. Changes since that
 snapshot may be lost. Both commands ignore leftover `.tmp` files.
 
 ### Stopping a lane across restarts
+
+If two lanes share a name, `/kill review` and `/rm review` stop neither.
+The same applies when one lane’s ID matches another lane’s name. Run
+`/list` in the command bar, match the working directory to its lane ID
+(e.g. `id=b`), then use `/kill --id b`. This takes the exact lane ID,
+not a session ID, and never falls back to a name.
 
 Unlike `/quit`, a successful `/kill` (or `/rm`) excludes that lane ID from
 `/restore`, automatic restore and `--list`, even if another copy appears later.

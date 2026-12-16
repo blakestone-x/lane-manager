@@ -106,22 +106,32 @@ function cmdList(manager: LaneManager): CommandResult {
   const active = manager.getActiveLane();
   const lines = lanes.map((l) => {
     const marker = active && l.id === active.id ? '*' : ' ';
-    return `${marker} ${l.name.padEnd(20)} [${l.status.padEnd(8)}] ${l.cwd}`;
+    return `${marker} ${l.name.padEnd(20)} id=${l.id} [${l.status.padEnd(8)}] ${l.cwd}`;
   });
   return { ok: true, message: lines.join('\n') };
 }
 
 async function cmdKill(args: string[], manager: LaneManager): Promise<CommandResult> {
-  if (args.length !== 1) return { ok: false, message: 'Usage: /kill <name>' };
+  const byId = args[0] === '--id';
+  if (args.length !== (byId ? 2 : 1)) {
+    return { ok: false, message: 'Usage: /kill <name> or /kill --id <id>' };
+  }
+  const target = byId ? args[1] : args[0];
+  // A stop persists across restarts. Never guess between two names or
+  // silently prefer an ID that also names a different lane.
+  const matches = manager.listLanes().filter(l => l.id === target || (!byId && l.name === target));
+  if (matches.length > 1) {
+    return { ok: false, message: 'Ambiguous lane. Check /list and use /kill --id <id>.' };
+  }
+  const missing = { ok: false, message: `Lane not found: ${target}` };
+  if (!matches.length) return missing;
   let ok: boolean;
   try {
-    ok = await manager.killLane(args[0]);
+    ok = await manager.killLane(matches[0].id);
   } catch {
     return { ok: false, message: 'Could not save the stop. This lane may restore on restart. Check lane storage.' };
   }
-  return ok
-    ? { ok: true, message: `Killed ${args[0]}` }
-    : { ok: false, message: `Lane not found: ${args[0]}` };
+  return ok ? { ok: true, message: `Killed ${target}` } : missing;
 }
 
 function cmdPauseResume(command: 'pause' | 'resume', args: string[], manager: LaneManager): CommandResult {
@@ -200,6 +210,7 @@ Commands:
   /switch <name>                   Focus a lane
   /list (or /ls)                   List all lanes
   /kill <name>                     Stop and remove a lane
+  /kill --id <id>                  Stop by exact lane ID from /list
   /pause [name]                    Pause a lane (default: focused)
   /resume [name]                   Resume a paused lane (default: focused)
   /bridge <from> <to> <message>    Inject context from one lane to another
