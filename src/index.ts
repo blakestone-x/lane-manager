@@ -33,6 +33,9 @@ async function main() {
     .option('--claude-bin <path>', 'run a specific Claude Code executable instead of the SDK bundled runtime')
     .parse();
 
+  if (program.args.length) {
+    program.error('Unexpected positional argument. Use options only and quote values containing spaces.');
+  }
   const opts = program.opts();
 
   if (opts.restoreMode && !opts.list) program.error('--restore-mode requires --list');

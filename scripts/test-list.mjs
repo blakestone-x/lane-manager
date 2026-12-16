@@ -434,3 +434,24 @@ test('invalid activity cannot take a recent slot ahead of a dated lane', t => {
   const all = JSON.parse(run('--list', '--json').stdout);
   assert.equal(all.lanes.find(l => l.name === 'overflow').lastActivity, null);
 });
+
+test('unquoted extra words cannot silently broaden searches or select the wrong template', t => {
+  const { dir, run } = fixture(t);
+  mkdirSync(dir, { recursive: true });
+  for (const [id, name] of [['a', 'Demo Project'], ['b', 'Demo Draft']]) {
+    writeFileSync(join(dir, id + '.json'), JSON.stringify({ config: { id, name, cwd: '/work' } }));
+  }
+  const quoted = run('--list', '--find', 'Demo Project', '--json');
+  assert.equal(quoted.status, 0, quoted.stderr);
+  assert.deepEqual(JSON.parse(quoted.stdout).lanes.map(l => l.name), ['Demo Project']);
+  for (const args of [
+    ['--list', '--find', 'Demo', 'Project', '--json'],
+    ['--check-template', 'Demo', 'Project'],
+    ['--list', '--', 'Project'],
+  ]) {
+    const result = run(...args);
+    assert.equal(result.status, 1, result.stdout);
+    assert.equal(result.stdout, '');
+    assert.match(result.stderr, /quote values containing spaces/i);
+  }
+});

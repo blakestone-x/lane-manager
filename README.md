@@ -58,6 +58,10 @@ lm --check-template api  # confirm the template directory without starting a lan
 lm --model opus       # override default model alias for new lanes
 ```
 
+The CLI takes options only. Quote multiword values, e.g. `lm --list --find "Demo Project"`
+or `lm --check-template "API Review"`. Extra words now stop the command rather
+than silently shortening the search or template name.
+
 `lm --list --json` returns `{lanes, skipped}`. Each lane includes `name`, `cwd`,
 `lastActivity` (Unix milliseconds or `null`), and `restore` (`resume` or `fresh`).
 This is the saved restore plan, not a live status check or proof the session
