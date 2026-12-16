@@ -43,6 +43,18 @@ test('templates follow edits, invalid JSON, repairs and deletion without restart
   assert.match((await list()).message, /array/i);
   writeFileSync(file, '[{"name":"fixed","cwd":"~/fixed"}]');
   assert.match((await list()).message, /fixed/);
+  // Optional display metadata should never hide a usable directory or break the list.
+  for (const description of ['', '  ', ['not a label'], { toString: 'invalid' }]) {
+    writeFileSync(file, JSON.stringify([
+      { name: 'docs', cwd: '~/docs', description, systemPrompt: 'PROMPT_SENTINEL' },
+      { name: 'api', cwd: '~/api', description: 'API server' },
+    ]));
+    const result = await list();
+    assert.equal(result.ok, true);
+    assert.ok(result.message.includes(join(home, 'docs')), result.message);
+    assert.match(result.message, /api +API server/);
+    assert.doesNotMatch(result.message, /PROMPT_SENTINEL/);
+  }
   const docs = { name: 'docs', cwd: '.', systemPrompt: 'PROMPT_SENTINEL' };
   const fixed = { name: 'fixed', cwd: '~' };
   for (const [entries, expected] of [

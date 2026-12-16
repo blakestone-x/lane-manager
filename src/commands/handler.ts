@@ -181,7 +181,10 @@ function cmdTemplates(): CommandResult {
         `  [{ "name": "api", "cwd": "~/code/my-api", "systemPrompt": "...", "description": "..." }]`,
     };
   }
-  const lines = templates.map((t) => `  ${t.name.padEnd(14)} ${t.description ?? t.cwd}`);
+  const lines = templates.map((t) => {
+    const label = typeof t.description === 'string' && t.description.trim() ? t.description : t.cwd;
+    return `  ${t.name.padEnd(14)} ${label}`;
+  });
   return { ok: true, message: `Templates:\n${lines.join('\n')}` };
 }
 

@@ -234,7 +234,7 @@ Templates are user-defined shortcuts for lanes you spawn often. Save a JSON arra
 ]
 ```
 
-`name` and `cwd` are required; `systemPrompt` and `description` are optional. `~` expands to your home directory. Then `/new work --template api` starts a lane in that repo with that system prompt.
+`name` and `cwd` are required; `systemPrompt` and `description` are optional. `/templates` shows the directory when the description is missing, blank, or not a string. `~` expands to your home directory. Then `/new work --template api` starts a lane in that repo with that system prompt.
 
 Before starting a lane, run `lm --check-template api` from the directory where
 you plan to launch Lane Manager. It shows the resolved directory and whether a
