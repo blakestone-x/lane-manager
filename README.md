@@ -102,6 +102,13 @@ within JavaScript’s Date range count, including zero. Ties keep filename
 order. This works with `--usage` and
 `--json` and doesn't change which lanes restore or how many files were skipped.
 
+When two lanes share a name and directory, run
+`lm --list --find Review --details` to see the exact lane ID, restore plan
+and last saved activity (UTC, or `?` if unknown) under each matching lane.
+Use `--recent 3` to show only the newest three. With `--json`, `--details`
+adds only `id` because restore and activity are already included. This is
+the local lane ID, not the Claude session ID.
+
 Add `--usage` to either list mode to compare saved counters before restoring.
 `lm --list --usage --json` adds a `usage` object to each lane with `input`,
 `output`, `cacheRead`, `cacheWrite` (tokens) and `costUsd`. Missing or invalid

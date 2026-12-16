@@ -521,3 +521,33 @@ test('missing find text cannot swallow output flags; equals allows literal flags
   assert.equal(literal.status, 0);
   assert.deepEqual(JSON.parse(literal.stdout).lanes.map(l => l.name), ['demo--json']);
 });
+
+test('details distinguish identically named lanes without showing session data', t => {
+  const { dir, run } = fixture(t);
+  mkdirSync(dir, { recursive: true });
+  for (const [id, lastActivity] of [['one', -1], ['two', 0]]) {
+    writeFileSync(join(dir, id + '.json'), JSON.stringify({
+      config: { id, name: 'Review', cwd: '/demo', sessionId: 'hidden', systemPrompt: 'hidden' },
+      sessionEstablished: id === 'two', lastActivity, tokens: { input: 7 },
+    }));
+  }
+  const args = ['--list', '--details', '--recent', '2', '--usage'];
+  const plain = run(...args);
+  assert.equal(plain.status, 0, plain.stderr);
+  assert.doesNotMatch(plain.stdout, /hidden/);
+  assert.match(plain.stdout, /id=two restore=resume lastActivity=1970-01-01T00:00:00.000Z\s+in=7/);
+  assert.match(plain.stdout, /id=one restore=fresh lastActivity=\?/);
+  const json = run(...args, '--restore-mode', 'resume', '--json');
+  assert.equal(json.status, 0, json.stderr);
+  assert.doesNotMatch(json.stdout, /hidden/);
+  const expected = JSON.parse(run('--list', '--usage', '--restore-mode', 'resume', '--json').stdout);
+  assert.equal(expected.lanes[0].id, undefined);
+  expected.lanes[0].id = 'two';
+  assert.deepEqual(JSON.parse(json.stdout), expected);
+});
+
+test('details alone fails before launching the UI', t => {
+  const { dir, run } = fixture(t);
+  assert.match(run('--details').stderr, /--details requires --list/);
+  assert.equal(existsSync(dir), false);
+});

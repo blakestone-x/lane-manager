@@ -42,6 +42,7 @@ async function main() {
       if (!value?.trim()) program.error('--find requires nonblank text; use --find=-term for a leading dash');
     })
     .option('--recent <count>', 'show up to N lanes by most recent saved activity (requires --list)')
+    .option('--details', 'show lane ID, restore plan and last saved activity (requires --list)')
     .option('--usage', 'include per-lane saved token and cost counters (requires --list)')
     .option('--json', 'print JSON with --list or --check-template')
     .option('--claude-bin <path>', 'run a specific Claude Code executable instead of the SDK bundled runtime', launchValue)
@@ -61,6 +62,7 @@ async function main() {
       program.error('--recent requires a positive safe integer');
     }
   }
+  if (opts.details && !opts.list) program.error('--details requires --list');
   if (opts.usage && !opts.list) program.error('--usage requires --list');
   if (opts.json && !opts.list && opts.checkTemplate === undefined) {
     program.error('--json requires --list or --check-template');
@@ -98,6 +100,7 @@ async function main() {
     if (opts.json) {
       // Explicit fields only: never include messages, prompts or session IDs.
       const lanes = saved.map(lane => ({
+        ...(opts.details ? { id: lane.config.id } : {}),
         name: lane.config.name,
         cwd: lane.config.cwd,
         lastActivity: savedActivity(lane),
@@ -117,6 +120,11 @@ async function main() {
       if (opts.usage && saved.length) console.log('Saved counters (not live billing; ? = unknown)');
       for (const p of saved) {
         console.log(`${p.config.name.padEnd(24)} ${p.config.cwd}`);
+        if (opts.details) {
+          const timestamp = savedActivity(p);
+          const last = timestamp === null ? '?' : new Date(timestamp).toISOString();
+          console.log(`  id=${p.config.id} restore=${restoreMode(p)} lastActivity=${last}`);
+        }
         if (opts.usage) {
           const u = savedUsage(p.tokens);
           const cost = u.costUsd === null ? '?' : `$${u.costUsd.toFixed(4)}`;
