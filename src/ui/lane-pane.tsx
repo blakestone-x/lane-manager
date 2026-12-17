@@ -4,6 +4,10 @@ import Spinner from 'ink-spinner';
 import TextInput from 'ink-text-input';
 import { LaneState, LaneStatus, LaneMessage } from '../types.js';
 
+const HEADER_HEIGHT = 4;
+const INPUT_HEIGHT = 3;
+export const MIN_LANE_PANE_HEIGHT = HEADER_HEIGHT + INPUT_HEIGHT;
+
 interface Props {
   lane: LaneState;
   focused: boolean;
@@ -27,10 +31,8 @@ export function LanePane({
   const borderColor = focused ? 'cyan' : 'gray';
   const borderStyle = focused ? 'double' : 'single';
 
-  const headerLines = 3;
-  const inputLines = 3;
-  const bodyHeight = Math.max(4, height - headerLines - inputLines);
-  const visible = pickVisibleMessages(lane.messages, bodyHeight, width);
+  const bodyHeight = height - MIN_LANE_PANE_HEIGHT;
+  const visible = pickVisibleMessages(lane.messages, bodyHeight - 2, width);
 
   return (
     <Box flexDirection="column" width={width} height={height}>
@@ -40,9 +42,11 @@ export function LanePane({
         flexDirection="column"
         paddingX={1}
         width={width}
+        height={HEADER_HEIGHT}
+        overflow="hidden"
       >
         <Box>
-          <Text bold color={focused ? 'cyan' : 'white'}>
+          <Text wrap="truncate-end" bold color={focused ? 'cyan' : 'white'}>
             {lane.name}
           </Text>
           <Text dimColor> </Text>
@@ -60,32 +64,37 @@ export function LanePane({
         </Box>
       </Box>
 
-      <Box
-        flexDirection="column"
-        borderStyle={borderStyle}
-        borderColor={borderColor}
-        paddingX={1}
-        width={width}
-        height={bodyHeight + 2}
-      >
-        {visible.length === 0 ? (
-          <Text dimColor italic>
-            {lane.status === 'starting'
-              ? 'Starting Claude Code session...'
-              : 'No messages yet. Type below to chat.'}
-          </Text>
-        ) : (
-          visible.map((m, i) => (
-            <MessageBlock key={i} message={m} maxWidth={width - 4} />
-          ))
-        )}
-      </Box>
+      {bodyHeight > 2 && (
+        <Box
+          flexDirection="column"
+          borderStyle={borderStyle}
+          borderColor={borderColor}
+          paddingX={1}
+          width={width}
+          height={bodyHeight}
+          overflow="hidden"
+        >
+          {visible.length === 0 ? (
+            <Text dimColor italic>
+              {lane.status === 'starting'
+                ? 'Starting Claude Code session...'
+                : 'No messages yet. Type below to chat.'}
+            </Text>
+          ) : (
+            visible.map((m, i) => (
+              <MessageBlock key={i} message={m} maxWidth={width - 4} />
+            ))
+          )}
+        </Box>
+      )}
 
       <Box
         borderStyle={borderStyle}
         borderColor={focused ? 'cyan' : 'gray'}
         paddingX={1}
         width={width}
+        height={INPUT_HEIGHT}
+        overflow="hidden"
       >
         {focused ? (
           <>

@@ -8,7 +8,7 @@ import React from 'react';
 import { render } from 'ink';
 import { App } from '../dist/ui/app.js';
 
-test('command focus, resize and removal keep the active pane visible', async t => {
+test('command notices leave the active pane input visible through resize and removal', async t => {
   const tokens = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, costUsd: 0 };
   const lanes = 'ABCDE'.split('').map(name => ({
     id: name, name, cwd: '/synthetic/lane-' + name, tokens, status: 'idle', messages: [],
@@ -54,12 +54,22 @@ test('command focus, resize and removal keep the active pane visible', async t =
   await seen(/\/switch E/);
   stdin.write('\r');
   await seen(/focus: E/);
+  await seen(/message this lane/);
   assert.match(frame, /\/synthetic\/lane-E/);
   stdin.write('synthetic message');
   await delay(35);
   stdin.write('\r');
   for (let i = 0; i < 50 && !sent.length; i++) await delay(10);
   assert.deepEqual(sent, [['E', 'synthetic message']]);
+
+  stdin.write('/');
+  await seen(/ESC cancel/);
+  stdin.write('status');
+  await seen(/\/status/);
+  stdin.write('\r');
+  await seen(/tokens: in=0 out=0/);
+  await seen(/║ › /);
+  assert.match(frame, /5 lanes \| idle:5/);
 
   stdout.columns = 100; // two panes now; E should remain in view
   stdout.emit('resize');

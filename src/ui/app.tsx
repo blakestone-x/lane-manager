@@ -1,8 +1,9 @@
-import React, { useEffect, useState, useCallback, useRef } from 'react';
-import { Box, Text, useInput, useApp, useStdout } from 'ink';
+import React, { useEffect, useLayoutEffect, useState, useCallback, useRef } from 'react';
+import { Box, Text, measureElement, useInput, useApp, useStdout } from 'ink';
+import type { DOMElement } from 'ink';
 import TextInput from 'ink-text-input';
 import { LaneManager } from '../lane-manager.js';
-import { LanePane } from './lane-pane.js';
+import { LanePane, MIN_LANE_PANE_HEIGHT } from './lane-pane.js';
 import { StatusBar } from './status-bar.js';
 import { LaneState, LaneTokenUsage } from '../types.js';
 import { handleCommand } from '../commands/handler.js';
@@ -167,18 +168,28 @@ export function App({ manager, initialNotice }: AppProps) {
     visibleLanes.length > 0
       ? Math.floor(termWidth / visibleLanes.length)
       : termWidth;
-  const footerHeight = mode === 'command' ? 4 : 3;
-  const paneHeight = Math.max(12, termHeight - footerHeight);
+  const footer = useRef<DOMElement>(null);
+  const [footerHeight, setFooterHeight] = useState(4);
+  // Borders, wrapped notices, and the command bar all use terminal rows.
+  // Measure the footer after layout rather than guessing their combined height.
+  useLayoutEffect(() => {
+    if (footer.current) {
+      const height = measureElement(footer.current).height;
+      if (height !== footerHeight) setFooterHeight(height);
+    }
+  });
+  const paneHeight = Math.max(0, termHeight - footerHeight);
 
   return (
     <Box flexDirection="column" width={termWidth} height={termHeight}>
-      {lanes.length === 0 ? (
+      {paneHeight < MIN_LANE_PANE_HEIGHT ? null : lanes.length === 0 ? (
         <Box
           borderStyle="round"
           borderColor="cyan"
           padding={1}
           flexDirection="column"
           height={paneHeight}
+          overflow="hidden"
         >
           <Text bold color="cyan">
             Lane Manager — multi-session Claude Code
@@ -212,28 +223,30 @@ export function App({ manager, initialNotice }: AppProps) {
         </Box>
       )}
 
-      <StatusBar
-        lanes={lanes}
-        activeName={lanes.find((l) => l.id === activeId)?.name ?? null}
-        tokens={tokens}
-        notice={notice}
-        noticeColor={noticeColor}
-        visibleRange={lanes.length > 0 ? { start: visibleStart, count: visibleLanes.length } : null}
-        mode={mode}
-      />
+      <Box ref={footer} flexDirection="column" flexShrink={0}>
+        <StatusBar
+          lanes={lanes}
+          activeName={lanes.find((l) => l.id === activeId)?.name ?? null}
+          tokens={tokens}
+          notice={notice}
+          noticeColor={noticeColor}
+          visibleRange={paneHeight >= MIN_LANE_PANE_HEIGHT && lanes.length > 0 ? { start: visibleStart, count: visibleLanes.length } : null}
+          mode={mode}
+        />
 
-      {mode === 'command' && (
-        <Box borderStyle="single" borderColor="yellow" paddingX={1}>
-          <Text color="yellow" bold>
-            cmd ›{' '}
-          </Text>
-          <TextInput
-            value={commandInput}
-            onChange={setCommandInput}
-            onSubmit={handleCommandSubmit}
-          />
-        </Box>
-      )}
+        {mode === 'command' && (
+          <Box borderStyle="single" borderColor="yellow" paddingX={1}>
+            <Text color="yellow" bold>
+              cmd ›{' '}
+            </Text>
+            <TextInput
+              value={commandInput}
+              onChange={setCommandInput}
+              onSubmit={handleCommandSubmit}
+            />
+          </Box>
+        )}
+      </Box>
     </Box>
   );
 }
