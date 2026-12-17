@@ -212,3 +212,39 @@ test('an ID matching another lane name requires an explicit stop by ID', async (
   assert.equal((await handleCommand('/kill --id a', manager)).ok, false); // no name fallback
   assert.equal(manager.getLane('b').name, 'a');
 });
+
+test('restoring a copy keeps the original worker reachable by /kill', async () => {
+  const manager = new LaneManager();
+  assert.equal(await manager.restoreAll(), 1);
+  const original = manager.getActiveLane();
+  assert.equal(original.cwd, '/main');
+  const again = await manager.restoreLane('copy');
+  assert.equal(Lane.prototype.start.mock.callCount(), 1);
+  assert.equal(again, original);
+  assert.equal(manager.getActiveLane(), original);
+  assert.equal((await handleCommand('/kill a', manager)).ok, true);
+  assert.equal(original.status, 'killed');
+});
+
+test('concurrent individual restores share one worker per persisted ID, not per name', async () => {
+  write('b.json', record('b', '/same-name'));
+  const manager = new LaneManager();
+  const [a, duplicate, b] = await Promise.all(['a', 'a', 'b'].map(id => manager.restoreLane(id)));
+  assert.equal(Lane.prototype.start.mock.callCount(), 2);
+  assert.equal(a, duplicate);
+  assert.equal(a.id, 'a');
+  assert.equal(b.id, 'b');
+  assert.equal(await manager.restoreAll(), 0);
+});
+
+test('a failed launch leaves the save available for retry and releases focus', async () => {
+  const manager = new LaneManager();
+  Lane.prototype.start.mock.mockImplementationOnce(() => { throw new Error('launch failed'); });
+  await assert.rejects(manager.restoreLane('a'), /launch failed/);
+  assert.equal(manager.getActiveLane(), null);
+  assert.deepEqual(manager.listLanes(), []);
+  const retry = await manager.restoreLane('a');
+  assert.equal(retry.id, 'a');
+  assert.equal(manager.getActiveLane(), retry);
+  assert.equal(Lane.prototype.start.mock.callCount(), 2);
+});

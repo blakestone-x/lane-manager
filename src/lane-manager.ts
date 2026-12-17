@@ -1,7 +1,7 @@
 import { EventEmitter } from 'events';
 import { v4 as uuidv4 } from 'uuid';
 import { Lane } from './lane.js';
-import { LaneConfig, LaneEvent, LaneState, LaneTokenUsage } from './types.js';
+import { LaneConfig, LaneEvent, LaneState, LaneTokenUsage, PersistedLane } from './types.js';
 import { saveLane, loadLane, listSavedLanes, deleteSavedLane } from './config.js';
 import { expandHome, loadTemplates, selectTemplate, templatesPath } from './templates.js';
 
@@ -94,9 +94,23 @@ export class LaneManager extends EventEmitter {
   async restoreLane(id: string): Promise<Lane | null> {
     const persisted = await loadLane(id);
     if (!persisted || this.stoppedIds.has(persisted.config.id)) return null;
+    // A concurrent restore or a differently named copy can point to the same worker.
+    const existing = this.lanes.get(persisted.config.id);
+    if (existing) return existing;
+    return this.startRestoredLane(persisted);
+  }
+
+  private startRestoredLane(persisted: PersistedLane): Lane {
     const lane = Lane.fromPersisted(persisted, { claudeExecutable: this.claudeExecutable });
     this.attachLane(lane);
-    lane.start();
+    try {
+      lane.start();
+    } catch (error) {
+      // A synchronous launch failure must not block a retry or mark a saved lane stopped.
+      lane.kill();
+      this.forgetLane(lane);
+      throw error;
+    }
     return lane;
   }
 
@@ -105,9 +119,7 @@ export class LaneManager extends EventEmitter {
     let count = 0;
     for (const p of all) {
       if (!this.lanes.has(p.config.id) && !this.stoppedIds.has(p.config.id)) {
-        const lane = Lane.fromPersisted(p, { claudeExecutable: this.claudeExecutable });
-        this.attachLane(lane);
-        lane.start();
+        this.startRestoredLane(p);
         count++;
       }
     }
@@ -119,14 +131,18 @@ export class LaneManager extends EventEmitter {
     if (!lane) return false;
     this.stoppedIds.add(lane.id);
     lane.kill();
+    this.forgetLane(lane);
+    await deleteSavedLane(lane.id);
+    return true;
+  }
+
+  private forgetLane(lane: Lane): void {
     this.lanes.delete(lane.id);
     if (this.activeLaneId === lane.id) {
       const remaining = Array.from(this.lanes.keys());
       this.activeLaneId = remaining[0] ?? null;
     }
     this.emit('lanes-changed');
-    await deleteSavedLane(lane.id);
-    return true;
   }
 
   pauseLane(idOrName: string): boolean {
