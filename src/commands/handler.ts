@@ -33,7 +33,7 @@ export async function handleCommand(
     case 'resume':
       return cmdPauseResume(cmd, args, manager);
     case 'bridge':
-      return cmdBridge(input, manager);
+      return cmdMessage('bridge', input, manager);
     case 'status':
       return cmdStatus(manager);
     case 'templates':
@@ -41,7 +41,7 @@ export async function handleCommand(
     case 'help':
       return cmdHelp();
     case 'send':
-      return cmdSend(input, manager);
+      return cmdMessage('send', input, manager);
     case 'restore':
       if (args.length) return { ok: false, message: 'Usage: /restore (restores all saved lanes)' };
       return cmdRestore(manager);
@@ -146,14 +146,43 @@ function cmdPauseResume(command: 'pause' | 'resume', args: string[], manager: La
   return { ok: true, message: `${action} ${focused?.name ?? target}` };
 }
 
-function cmdBridge(input: string, manager: LaneManager): CommandResult {
-  const match = /^\/bridge\s+(\S+)\s+(\S+)\s+(.+)$/s.exec(input.trimEnd());
-  if (!match) return { ok: false, message: 'Usage: /bridge <from> <to> <message>' };
-  const [, from, to, message] = match;
-  const ok = manager.bridge(from, to, message);
-  return ok
-    ? { ok: true, message: `Bridged ${from} → ${to}` }
-    : { ok: false, message: `Bridge failed — check lane names` };
+function cmdMessage(command: 'send' | 'bridge', input: string, manager: LaneManager): CommandResult {
+  const bridge = command === 'bridge';
+  const flag = bridge ? '--ids' : '--id';
+  const args = bridge ? '<from> <to> <message>' : '<target> <message>';
+  let rest = input.slice(command.length + 1).trim();
+  const byId = /^\S+/.exec(rest)?.[0] === flag;
+  if (byId) rest = rest.slice(flag.length).trimStart();
+
+  // Parse only the endpoints. Keep line breaks and indentation in the body.
+  const match = (bridge ? /^(\S+)\s+(\S+)\s+(.+)$/s : /^(\S+)\s+(.+)$/s).exec(rest);
+  if (!match) return { ok: false, message: `Usage: /${command} [${flag}] ${args}` };
+  const targets = match.slice(1, -1);
+  const message = match[match.length - 1];
+
+  // Resolve both ends before routing. A name can match multiple restored
+  // lanes, or even a different lane's exact ID.
+  const lanes = manager.listLanes();
+  const ids: string[] = [];
+  for (const target of targets) {
+    const matches = lanes.filter(l => l.id === target || (!byId && l.name === target));
+    if (!matches.length) return { ok: false, message: `Lane not found: ${target}` };
+    if (matches.length > 1) {
+      return { ok: false, message: `Ambiguous lane: ${target}. Check /list and use /${command} ${flag} ${args}.` };
+    }
+    ids.push(matches[0].id);
+  }
+  if (bridge) {
+    return manager.bridge(ids[0], ids[1], message)
+      ? { ok: true, message: `Bridged ${targets[0]} → ${targets[1]}` }
+      : { ok: false, message: 'Bridge failed — check lane names' };
+  }
+  try {
+    manager.sendTo(ids[0], message);
+    return { ok: true, message: `Sent to ${targets[0]}` };
+  } catch (err: any) {
+    return { ok: false, message: err.message };
+  }
 }
 
 function cmdStatus(manager: LaneManager): CommandResult {
@@ -188,18 +217,6 @@ function cmdTemplates(): CommandResult {
   return { ok: true, message: `Templates:\n${lines.join('\n')}` };
 }
 
-function cmdSend(input: string, manager: LaneManager): CommandResult {
-  const match = /^\/send\s+(\S+)\s+(.+)$/s.exec(input.trimEnd());
-  if (!match) return { ok: false, message: 'Usage: /send <name> <message>' };
-  const [, target, message] = match;
-  try {
-    manager.sendTo(target, message);
-    return { ok: true, message: `Sent to ${target}` };
-  } catch (err: any) {
-    return { ok: false, message: err.message };
-  }
-}
-
 async function cmdRestore(manager: LaneManager): Promise<CommandResult> {
   const count = await manager.restoreAll();
   return { ok: true, message: `Restored ${count} lane(s) from disk` };
@@ -217,7 +234,9 @@ Commands:
   /pause [name]                    Pause a lane (default: focused)
   /resume [name]                   Resume a paused lane (default: focused)
   /bridge <from> <to> <message>    Inject context from one lane to another
+  /bridge --ids <from> <to> <msg>  Bridge by exact lane IDs from /list
   /send <name> <message>           Send a message to a specific lane
+  /send --id <id> <message>        Send by exact lane ID from /list
   /status                          Overview of all lanes + tokens
   /templates                       List lane templates (~/.lane-manager/templates.json)
   /restore                         Restore all saved lanes

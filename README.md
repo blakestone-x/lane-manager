@@ -180,6 +180,14 @@ Use one lane name at a time for `/switch`, `/kill`, `/pause` and `/resume`.
 For example, `/kill api docs` stops neither lane. `/restore` takes no arguments:
 `/restore api` shows usage instead of starting every saved lane.
 
+If a name matches two lanes or another lane’s ID, `/send` and `/bridge`
+stop without routing the message. Check the working directories in `/list`,
+then use `/send --id review-123 check the diff` or
+`/bridge --ids api-456 review-123 check the diff`. Replace the example IDs
+with the local lane IDs. With `--ids`, both ends must be exact IDs.
+The first argument `--id` for `/send` or `--ids` for `/bridge` is reserved;
+address a lane named like that by its ID.
+
 ### Pausing the right pane
 
 If two restored lanes share a name, use **Tab** to focus the one you want,
