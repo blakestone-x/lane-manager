@@ -75,6 +75,11 @@ export function App({ manager, initialNotice }: AppProps) {
     };
   }, [stdout]);
 
+  const openCommand = () => {
+    setMode('command');
+    setCommandInput('/');
+  };
+
   useInput((inputChar, key) => {
     if (key.ctrl && inputChar === 'n') {
       cycleLane(1);
@@ -89,13 +94,10 @@ export function App({ manager, initialNotice }: AppProps) {
         setMode('lane');
         setCommandInput('');
       }
-    } else if (!key.ctrl && !key.meta && inputChar === '/' && mode === 'lane') {
-      const active = manager.getActiveLane();
-      const laneHasText = active ? (laneInputs[active.id] ?? '').length > 0 : false;
-      if (!laneHasText) {
-        setMode('command');
-        setCommandInput('/');
-      }
+    } else if (!key.ctrl && !key.meta && inputChar === '/' && mode === 'lane' &&
+               (activeId === null || paneHeight < MIN_LANE_PANE_HEIGHT)) {
+      // No pane input is mounted; keep the command bar reachable.
+      openCommand();
     }
   });
 
@@ -104,6 +106,15 @@ export function App({ manager, initialNotice }: AppProps) {
     const idx = lanes.findIndex((l) => l.id === activeId);
     const next = (idx + dir + lanes.length) % lanes.length;
     manager.setActiveLane(lanes[next].id);
+  };
+
+  const handleLaneChange = (laneId: string, value: string) => {
+    // The pane owns this keystroke. Do not also stage it in the lane draft.
+    if (value === '/' && !(laneInputs[laneId] ?? '')) {
+      openCommand();
+      return;
+    }
+    setLaneInputs(prev => ({ ...prev, [laneId]: value }));
   };
 
   const handleLaneSubmit = (laneId: string, value: string) => {
@@ -214,9 +225,7 @@ export function App({ manager, initialNotice }: AppProps) {
               width={paneWidth}
               height={paneHeight}
               inputValue={laneInputs[l.id] ?? ''}
-              onInputChange={(v) =>
-                setLaneInputs((prev) => ({ ...prev, [l.id]: v }))
-              }
+              onInputChange={(v) => handleLaneChange(l.id, v)}
               onInputSubmit={(v) => handleLaneSubmit(l.id, v)}
             />
           ))}
