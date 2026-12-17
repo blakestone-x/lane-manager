@@ -149,13 +149,16 @@ async function main() {
     defaultModel: opts.model || config.defaultModel,
   });
 
-  let initialMessage: string | undefined;
+  let initialNotice: { ok: boolean; message: string } | undefined;
   if (opts.restore !== false) {
-    const count = await manager.restoreAll();
-    if (count > 0) initialMessage = `Restored ${count} saved lane(s).`;
+    const { cmdRestore } = await import('./commands/handler.js');
+    const result = await cmdRestore(manager);
+    if (!result.ok || result.restored > 0) {
+      initialNotice = result;
+    }
   }
 
-  const { waitUntilExit } = render(React.createElement(App, { manager, initialMessage }));
+  const { waitUntilExit } = render(React.createElement(App, { manager, initialNotice }));
 
   const shutdown = () => {
     manager.shutdownAll();

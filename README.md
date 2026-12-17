@@ -190,6 +190,10 @@ address a lane named like that by its ID.
 
 ### Pausing the right pane
 
+If a saved lane fails to start during startup or `/restore`, other lanes still
+open. The notice reports how many failed, and their saves stay intact so you
+can retry with `/restore` after fixing the launch problem.
+
 If two restored lanes share a name, use **Tab** to focus the one you want,
 then run `/pause` or `/resume` **without a name**.
 

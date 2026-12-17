@@ -81,14 +81,18 @@ export class LaneManager extends EventEmitter {
         event.type === 'tokens' ||
         (event.type === 'status' && event.status !== 'killed');
       if (shouldSave) {
-        saveLane(lane.toPersisted()).catch(() => {
-          // best-effort persistence
-        });
+        this.persistLane(lane);
       }
     });
     this.lanes.set(lane.id, lane);
     if (!this.activeLaneId) this.activeLaneId = lane.id;
     this.emit('lanes-changed');
+  }
+
+  private persistLane(lane: Lane): void {
+    saveLane(lane.toPersisted()).catch(() => {
+      // best-effort persistence
+    });
   }
 
   async restoreLane(id: string): Promise<Lane | null> {
@@ -102,25 +106,36 @@ export class LaneManager extends EventEmitter {
 
   private startRestoredLane(persisted: PersistedLane): Lane {
     const lane = Lane.fromPersisted(persisted, { claudeExecutable: this.claudeExecutable });
-    this.attachLane(lane);
+    // Startup can emit "starting" before throwing. Defer any launch-time
+    // snapshot until success, then autosave later activity normally.
+    let dirty = false;
+    const markDirty = () => { dirty = true; };
+    lane.on('event', markDirty);
     try {
       lane.start();
     } catch (error) {
-      // A synchronous launch failure must not block a retry or mark a saved lane stopped.
       lane.kill();
-      this.forgetLane(lane);
       throw error;
+    } finally {
+      lane.off('event', markDirty);
     }
+    this.attachLane(lane);
+    if (dirty) this.persistLane(lane);
     return lane;
   }
 
-  async restoreAll(): Promise<number> {
+  async restoreAll(onLaunchFailure?: () => void): Promise<number> {
     const all = await listSavedLanes();
     let count = 0;
     for (const p of all) {
       if (!this.lanes.has(p.config.id) && !this.stoppedIds.has(p.config.id)) {
-        this.startRestoredLane(p);
-        count++;
+        try {
+          this.startRestoredLane(p);
+          count++;
+        } catch {
+          // One bad launch must not prevent the other saved lanes from opening.
+          onLaunchFailure?.();
+        }
       }
     }
     return count;

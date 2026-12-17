@@ -248,3 +248,34 @@ test('a failed launch leaves the save available for retry and releases focus', a
   assert.equal(manager.getActiveLane(), retry);
   assert.equal(Lane.prototype.start.mock.callCount(), 2);
 });
+
+test('/restore reports a failed launch and keeps going without rewriting the failed save', async t => {
+  Lane.prototype.start.mock.restore();
+  const { ClaudeSession } = await import('../dist/claude-session.js');
+  let fail = true;
+  const start = t.mock.method(ClaudeSession.prototype, 'start', function () {
+    if (fail && this.options.cwd === '/main') throw new Error('internal launcher detail');
+  });
+  write('b.json', record('b', '/neighbor'));
+  const before = readFileSync(join(dir, 'a.json'));
+  const manager = new LaneManager();
+  const result = await handleCommand('/restore', manager);
+  assert.equal(result.ok, false);
+  assert.match(result.message, /Restored 1 lane\(s\) from disk/);
+  assert.match(result.message, /could not start 1 saved lane/i);
+  assert.doesNotMatch(result.message, /internal launcher detail/);
+  assert.equal(start.mock.callCount(), 2);
+  assert.equal(manager.getLane('a'), null);
+  assert.equal(manager.getActiveLane().id, 'b');
+
+  // Flush the successful neighbor's pending write; the failed file must stay untouched.
+  await saveLane(manager.getLane('b').toPersisted());
+  assert.deepEqual(readFileSync(join(dir, 'a.json')), before);
+
+  fail = false;
+  assert.equal((await handleCommand('/restore', manager)).ok, true);
+  assert.equal(start.mock.callCount(), 3);
+  assert.equal(manager.getLane('a').cwd, '/main');
+  assert.equal(manager.getActiveLane().id, 'b');
+  await saveLane(manager.getLane('a').toPersisted());
+});

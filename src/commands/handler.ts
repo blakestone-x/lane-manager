@@ -217,9 +217,22 @@ function cmdTemplates(): CommandResult {
   return { ok: true, message: `Templates:\n${lines.join('\n')}` };
 }
 
-async function cmdRestore(manager: LaneManager): Promise<CommandResult> {
-  const count = await manager.restoreAll();
-  return { ok: true, message: `Restored ${count} lane(s) from disk` };
+export async function cmdRestore(manager: LaneManager): Promise<CommandResult & { restored: number }> {
+  let failed = 0;
+  let restored: number;
+  try {
+    restored = await manager.restoreAll(() => { failed++; });
+  } catch {
+    return { ok: false, restored: 0, message: 'Could not read saved lanes. Check lane storage.' };
+  }
+  const message = `Restored ${restored} lane(s) from disk`;
+  if (failed) {
+    return {
+      ok: false, restored,
+      message: `${message}; could not start ${failed} saved lane(s). Saves kept for /restore retry.`,
+    };
+  }
+  return { ok: true, restored, message };
 }
 
 function cmdHelp(): CommandResult {

@@ -9,7 +9,7 @@ import { handleCommand } from '../commands/handler.js';
 
 interface AppProps {
   manager: LaneManager;
-  initialMessage?: string;
+  initialNotice?: { ok: boolean; message: string };
 }
 
 type InputMode = 'lane' | 'command';
@@ -17,7 +17,7 @@ type InputMode = 'lane' | 'command';
 const MIN_PANE_WIDTH = 40;
 const MAX_VISIBLE_DEFAULT = 3;
 
-export function App({ manager, initialMessage }: AppProps) {
+export function App({ manager, initialNotice }: AppProps) {
   const { exit } = useApp();
   const { stdout } = useStdout();
   const [lanes, setLanes] = useState<LaneState[]>(manager.listLanes());
@@ -26,8 +26,8 @@ export function App({ manager, initialMessage }: AppProps) {
   const [laneInputs, setLaneInputs] = useState<Record<string, string>>({});
   const [commandInput, setCommandInput] = useState('');
   const [mode, setMode] = useState<InputMode>('lane');
-  const [notice, setNotice] = useState<string | undefined>(initialMessage);
-  const [noticeColor, setNoticeColor] = useState<string | undefined>('green');
+  const [notice, setNotice] = useState<string | undefined>(initialNotice?.message);
+  const [noticeColor, setNoticeColor] = useState<string | undefined>(initialNotice?.ok === false ? 'red' : 'green');
   const [paneStart, setPaneStart] = useState(0);
   const [, forceRender] = useState(0);
   const termSizeRef = useRef({
