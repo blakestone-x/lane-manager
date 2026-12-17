@@ -103,14 +103,6 @@ export function App({ manager, initialNotice }: AppProps) {
     const idx = lanes.findIndex((l) => l.id === activeId);
     const next = (idx + dir + lanes.length) % lanes.length;
     manager.setActiveLane(lanes[next].id);
-    ensureVisible(next);
-  };
-
-  const ensureVisible = (idx: number) => {
-    const visibleCount = computeVisibleCount(termSizeRef.current.columns, lanes.length);
-    if (idx < paneStart) setPaneStart(idx);
-    else if (idx >= paneStart + visibleCount)
-      setPaneStart(Math.max(0, idx - visibleCount + 1));
   };
 
   const handleLaneSubmit = (laneId: string, value: string) => {
@@ -159,7 +151,18 @@ export function App({ manager, initialNotice }: AppProps) {
   const termWidth = termSizeRef.current.columns;
   const termHeight = termSizeRef.current.rows;
   const visibleCount = computeVisibleCount(termWidth, lanes.length);
-  const visibleLanes = lanes.slice(paneStart, paneStart + visibleCount);
+  const activeIndex = lanes.findIndex(lane => lane.id === activeId);
+  // The viewport follows all focus changes, not just Tab. Clamp its old
+  // start as lanes disappear or the terminal fits a different pane count.
+  let visibleStart = Math.min(paneStart, lanes.length - visibleCount);
+  if (activeIndex >= 0) {
+    if (activeIndex < visibleStart) visibleStart = activeIndex;
+    else if (activeIndex >= visibleStart + visibleCount) visibleStart = activeIndex - visibleCount + 1;
+  }
+  useEffect(() => {
+    if (visibleStart !== paneStart) setPaneStart(visibleStart);
+  }, [paneStart, visibleStart]);
+  const visibleLanes = lanes.slice(visibleStart, visibleStart + visibleCount);
   const paneWidth =
     visibleLanes.length > 0
       ? Math.floor(termWidth / visibleLanes.length)
@@ -215,7 +218,7 @@ export function App({ manager, initialNotice }: AppProps) {
         tokens={tokens}
         notice={notice}
         noticeColor={noticeColor}
-        visibleRange={lanes.length > 0 ? { start: paneStart, count: visibleLanes.length } : null}
+        visibleRange={lanes.length > 0 ? { start: visibleStart, count: visibleLanes.length } : null}
         mode={mode}
       />
 
