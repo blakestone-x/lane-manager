@@ -109,6 +109,16 @@ Use `--recent 3` to show only the newest three. With `--json`, `--details`
 adds only `id` because restore and activity are already included. This is
 the local lane ID, not the Claude session ID.
 
+Before restoring saved lanes after moving or deleting projects, run
+`lm --list --check-cwd`. It checks only displayed lanes, after filtering and
+`--recent`, and resolves relative directories from the calling folder, just
+like launching a lane. With `--json`, each row gets a `cwdStatus` of
+`directory`, `missing`, `not-directory`, or `unavailable` (the path could
+not be inspected). The command still prints the complete report and exits
+1 if any displayed directory does not pass. An empty selection exits 0;
+skipped saves are reported separately. This check does not start an agent
+or guarantee the agent can use the directory.
+
 Add `--usage` to either list mode to compare saved counters before restoring.
 `lm --list --usage --json` adds a `usage` object to each lane with `input`,
 `output`, `cacheRead`, `cacheWrite` (tokens) and `costUsd`. Missing or invalid

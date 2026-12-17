@@ -1,7 +1,7 @@
 // Offline CLI regressions: isolated homes, no SDK sessions or credentials.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -550,4 +550,87 @@ test('details alone fails before launching the UI', t => {
   const { dir, run } = fixture(t);
   assert.match(run('--details').stderr, /--details requires --list/);
   assert.equal(existsSync(dir), false);
+});
+
+test('working-folder preflight reports each shown lane without writing its save', t => {
+  const { dir, run } = fixture(t);
+  mkdirSync(dir, { recursive: true });
+  mkdirSync(join(dir, '..', '..', 'work here'));
+  writeFileSync(join(dir, '..', '..', 'notes.txt'), 'not a directory');
+  const saved = [
+    ['a', 'work here', 'directory'],
+    ['b', 'removed project', 'missing'],
+    ['c', 'notes.txt', 'not-directory'],
+    ['d', 'bad\0path', 'unavailable'],
+  ];
+  const files = saved.map(([id, cwd]) => {
+    const file = join(dir, id + '.json');
+    const contents = JSON.stringify({ config: { id, name: id, cwd, systemPrompt: 'synthetic-hidden' } });
+    writeFileSync(file, contents);
+    return { file, contents };
+  });
+  const list = run('--list', '--check-cwd', '--details', '--json');
+  assert.equal(list.status, 1, list.stderr);
+  assert.equal(list.stderr, '');
+  const result = JSON.parse(list.stdout);
+  assert.deepEqual(result.lanes.map(lane => [lane.id, lane.cwd, lane.cwdStatus]), saved);
+  assert.equal(result.skipped, 0);
+  assert.doesNotMatch(list.stdout, /synthetic-hidden|ERR_INVALID_ARG_VALUE/);
+  const text = run('--list', '--check-cwd');
+  assert.equal(text.status, 1);
+  assert.match(text.stdout, /cwd=missing/);
+  assert.match(text.stdout, /cwd=not-directory/);
+  assert.match(text.stdout, /cwd=unavailable/);
+  assert.doesNotMatch(run('--list', '--json').stdout, /cwdStatus/);
+
+  // Failure status only applies to rows that survive the existing filters.
+  const filtered = run('--list', '--check-cwd', '--find', 'work here', '--json');
+  assert.equal(filtered.status, 0, filtered.stderr);
+  assert.deepEqual(JSON.parse(filtered.stdout).lanes.map(lane => lane.cwdStatus), ['directory']);
+  const empty = run('--list', '--check-cwd', '--find', 'no matches', '--json');
+  assert.equal(empty.status, 0, empty.stderr);
+  assert.deepEqual(JSON.parse(empty.stdout), { lanes: [], skipped: 0 });
+  for (const { file, contents } of files) assert.equal(readFileSync(file, 'utf8'), contents);
+});
+
+test('working-folder preflight alone never starts the UI or creates storage', t => {
+  const { dir, run } = fixture(t);
+  const result = run('--check-cwd');
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /--check-cwd requires --list/);
+  assert.equal(existsSync(dir), false);
+});
+
+test('working-folder preflight distinguishes a permission error and skips older rows', t => {
+  const { dir, node } = fixture(t);
+  mkdirSync(dir, { recursive: true });
+  const home = join(dir, '..', '..');
+  const preload = join(home, 'mock-stat.mjs');
+  const cli = fileURLToPath(new URL('../dist/index.js', import.meta.url));
+  writeFileSync(preload, `
+    import fs from 'node:fs/promises';
+    import { syncBuiltinESMExports } from 'node:module';
+    const original = fs.stat;
+    fs.stat = async (path, ...options) => {
+      if (path === 'restricted-work') {
+        console.error('synthetic stat attempted');
+        throw Object.assign(new Error('synthetic permission error detail'), { code: 'EACCES' });
+      }
+      return original(path, ...options);
+    };
+    syncBuiltinESMExports();
+  `);
+  for (const [id, cwd, lastActivity] of [['a', 'restricted-work', 1], ['b', '.', 2]]) {
+    writeFileSync(join(dir, id + '.json'), JSON.stringify({ config: { id, name: id, cwd }, lastActivity }));
+  }
+  const args = ['--import', preload, cli, '--list', '--check-cwd', '--json'];
+  const full = node(...args);
+  assert.equal(full.status, 1);
+  assert.deepEqual(JSON.parse(full.stdout).lanes.map(lane => lane.cwdStatus), ['unavailable', 'directory']);
+  assert.match(full.stderr, /synthetic stat attempted/);
+  assert.doesNotMatch(full.stderr, /synthetic permission error detail/);
+  const recent = node(...args, '--recent', '1');
+  assert.equal(recent.status, 0, recent.stderr);
+  assert.equal(recent.stderr, '');
+  assert.equal(JSON.parse(recent.stdout).lanes.length, 1);
 });

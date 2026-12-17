@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { stat } from 'node:fs/promises';
 import { Command, InvalidArgumentError, Option } from 'commander';
 import { getGlobalConfig, ensureConfigDir, savedUsage, scanSavedLanes } from './config.js';
 import type { PersistedLane } from './types.js';
@@ -12,6 +13,19 @@ function restoreMode({ config, sessionEstablished }: PersistedLane) {
 function savedActivity({ lastActivity }: PersistedLane): number | null {
   return Number.isInteger(lastActivity) && lastActivity >= 0 && Number.isFinite(new Date(lastActivity).getTime())
     ? lastActivity : null;
+}
+
+type CwdStatus = 'directory' | 'missing' | 'not-directory' | 'unavailable';
+
+async function inspectCwd(cwd: string): Promise<CwdStatus> {
+  try {
+    return (await stat(cwd)).isDirectory() ? 'directory' : 'not-directory';
+  } catch (err) {
+    const code = (err as NodeJS.ErrnoException).code;
+    if (code === 'ENOENT') return 'missing';
+    if (code === 'ENOTDIR') return 'not-directory';
+    return 'unavailable';
+  }
 }
 
 // Commander accepts the next option as a required value. Never swallow
@@ -42,6 +56,7 @@ async function main() {
       if (!value?.trim()) program.error('--find requires nonblank text; use --find=-term for a leading dash');
     })
     .option('--recent <count>', 'show up to N lanes by most recent saved activity (requires --list)')
+    .option('--check-cwd', 'check the working directory of each displayed saved lane (requires --list)')
     .option('--details', 'show lane ID, restore plan and last saved activity (requires --list)')
     .option('--usage', 'include per-lane saved token and cost counters (requires --list)')
     .option('--json', 'print JSON with --list or --check-template')
@@ -62,6 +77,7 @@ async function main() {
       program.error('--recent requires a positive safe integer');
     }
   }
+  if (opts.checkCwd && !opts.list) program.error('--check-cwd requires --list');
   if (opts.details && !opts.list) program.error('--details requires --list');
   if (opts.usage && !opts.list) program.error('--usage requires --list');
   if (opts.json && !opts.list && opts.checkTemplate === undefined) {
@@ -97,14 +113,18 @@ async function main() {
     const saved = opts.recent
       ? matching.slice().sort((a, b) => activity(b) - activity(a)).slice(0, Number(opts.recent))
       : matching;
+    // Do not inspect paths from lanes excluded by search, mode or count.
+    const cwdStatuses = opts.checkCwd ? await Promise.all(saved.map(lane => inspectCwd(lane.config.cwd))) : undefined;
+    if (cwdStatuses?.some(status => status !== 'directory')) process.exitCode = 1;
     if (opts.json) {
       // Explicit fields only: never include messages, prompts or session IDs.
-      const lanes = saved.map(lane => ({
+      const lanes = saved.map((lane, index) => ({
         ...(opts.details ? { id: lane.config.id } : {}),
         name: lane.config.name,
         cwd: lane.config.cwd,
         lastActivity: savedActivity(lane),
         restore: restoreMode(lane),
+        ...(cwdStatuses ? { cwdStatus: cwdStatuses[index] } : {}),
         ...(opts.usage ? { usage: savedUsage(lane.tokens) } : {}),
       }));
       console.log(JSON.stringify({ lanes, skipped }));
@@ -118,13 +138,14 @@ async function main() {
       console.log('No saved lanes.');
     } else {
       if (opts.usage && saved.length) console.log('Saved counters (not live billing; ? = unknown)');
-      for (const p of saved) {
+      for (const [index, p] of saved.entries()) {
         console.log(`${p.config.name.padEnd(24)} ${p.config.cwd}`);
         if (opts.details) {
           const timestamp = savedActivity(p);
           const last = timestamp === null ? '?' : new Date(timestamp).toISOString();
           console.log(`  id=${p.config.id} restore=${restoreMode(p)} lastActivity=${last}`);
         }
+        if (cwdStatuses) console.log(`  cwd=${cwdStatuses[index]}`);
         if (opts.usage) {
           const u = savedUsage(p.tokens);
           const cost = u.costUsd === null ? '?' : `$${u.costUsd.toFixed(4)}`;
