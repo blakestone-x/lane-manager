@@ -179,16 +179,25 @@ async function main() {
     }
   }
 
-  const { waitUntilExit } = render(React.createElement(App, { manager, initialNotice }));
+  const { unmount, waitUntilExit } = render(React.createElement(App, { manager, initialNotice }));
 
-  const shutdown = () => {
-    manager.shutdownAll();
+  const closeForSignal = (code: number) => {
+    process.exitCode ??= code;
+    // Exit through Ink so it releases raw mode and resolves waitUntilExit.
+    unmount();
   };
-  process.on('SIGINT', shutdown);
-  process.on('SIGTERM', shutdown);
+  const onInterrupt = () => closeForSignal(130);
+  const onTerminate = () => closeForSignal(143);
+  process.on('SIGINT', onInterrupt);
+  process.on('SIGTERM', onTerminate);
 
-  await waitUntilExit();
-  manager.shutdownAll();
+  try {
+    await waitUntilExit();
+  } finally {
+    process.off('SIGINT', onInterrupt);
+    process.off('SIGTERM', onTerminate);
+    manager.shutdownAll();
+  }
 }
 
 main().catch((err) => {

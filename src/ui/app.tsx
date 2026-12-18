@@ -148,7 +148,6 @@ export function App({ manager, initialNotice }: AppProps) {
   const runCommand = async (value: string) => {
     const trimmed = value.trim();
     if (trimmed === '/quit' || trimmed === '/exit') {
-      manager.shutdownAll();
       exit();
       return;
     }
