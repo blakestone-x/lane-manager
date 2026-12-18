@@ -47,6 +47,7 @@ async function main() {
     .option('--no-restore', 'do not auto-restore saved lanes')
     .option('--check-template <name>', 'check a template and its directory without starting any lanes')
     .option('--list', 'list saved lanes and exit')
+    .option('--summary', 'output only saved restore counts (requires --list --json)')
     .addOption(new Option('--restore-mode <mode>', 'filter the saved restore plan (requires --list)')
       .choices(['resume', 'fresh']))
     // Use Commander's optional-value parsing to leave following flags alone,
@@ -67,6 +68,27 @@ async function main() {
     program.error('Unexpected positional argument. Use options only and quote values containing spaces.');
   }
   const opts = program.opts();
+
+  if (opts.summary) {
+    if (!opts.list || !opts.json) program.error('--summary requires --list --json');
+    if (opts.restoreMode || opts.find !== undefined || opts.recent !== undefined ||
+        opts.checkCwd || opts.details || opts.usage || opts.checkTemplate !== undefined) {
+      program.error('--summary cannot be combined with filters, per-lane options or --check-template');
+    }
+    try {
+      const { lanes, skipped } = await scanSavedLanes();
+      const resume = lanes.reduce((count, lane) => count + (restoreMode(lane) === 'resume' ? 1 : 0), 0);
+      // Opt-in portable report: do not serialize any lane fields.
+      console.log(JSON.stringify({
+        schemaVersion: 1, source: 'lane-manager', kind: 'saved-lane-summary',
+        total: lanes.length, fresh: lanes.length - resume, resume, skipped,
+      }));
+    } catch {
+      // An inventory-wide failure isn't an empty vault. Don't print local paths.
+      program.error('Could not read saved lanes.');
+    }
+    return;
+  }
 
   if (opts.restoreMode && !opts.list) program.error('--restore-mode requires --list');
   const query: string | undefined = opts.find?.toLowerCase();

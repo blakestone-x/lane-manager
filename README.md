@@ -78,7 +78,22 @@ skipped before comparing copies. Missing IDs still start fresh.
 Saved JSON can use UTF-8 with or without a byte-order mark. Invalid UTF-8 or
 a damaged log won't block a valid copy with the same lane ID. Distinct lanes
 can share a name. See [Pausing the right pane](#pausing-the-right-pane).
-Neither list mode creates storage or starts an agent.
+Listing does not create storage or start an agent.
+
+For a portable handoff without per-lane data, use `lm --list --summary --json`.
+It reports the whole saved restore plan without names, paths, IDs, prompts,
+messages or usage counters. The version 1 JSON is shaped like this:
+
+```json
+{"schemaVersion":1,"source":"lane-manager","kind":"saved-lane-summary","total":2,"fresh":1,"resume":1,"skipped":0}
+```
+
+`total` counts unique restorable saves; intentionally stopped lanes are
+excluded. `fresh` and `resume` describe the planned restore, not live status
+or whether a saved session can still reconnect. `skipped` counts problematic
+files using the same rules as the detailed list. An unreadable inventory
+exits nonzero without producing JSON; a missing inventory yields zero counts.
+Summary mode does not accept filters or per-lane options.
 
 To spot lanes that would start without their previous session, run
 `lm --list --restore-mode fresh`. Use `resume` instead for lanes that would

@@ -634,3 +634,73 @@ test('working-folder preflight distinguishes a permission error and skips older 
   assert.equal(recent.stderr, '');
   assert.equal(JSON.parse(recent.stdout).lanes.length, 1);
 });
+
+const summaryArgs = ['--list', '--summary', '--json'];
+
+test('saved-lane summary emits only portable counts and leaves saves untouched', t => {
+  const { dir, run, node } = fixture(t);
+  mkdirSync(dir, { recursive: true });
+  const save = (id, established) => JSON.stringify({
+    config: {
+      id, name: 'fixture-name', cwd: '/fixture-working-dir', sessionId: 'fixture-session',
+      systemPrompt: 'fixture-prompt', model: 'fixture-model',
+    },
+    sessionEstablished: established,
+    messages: [{ content: 'fixture-provider-output', role: 'assistant' }],
+    lastActivity: 56789,
+    tokens: { costUsd: 1234 },
+  });
+  const files = [
+    ['a.json', save('fixture-fresh-id', false)],
+    ['b.json', save('fixture-resume-id', true)],
+    ['c-copy.json', save('fixture-resume-id', false)],
+    ['d-invalid.json', '{ fixture-invalid-file'],
+    ['e-alternate.json', save('fixture-stopped-id', true)],
+  ];
+  for (const [name, raw] of files) writeFileSync(join(dir, name), raw);
+  const config = new URL('../dist/config.js', import.meta.url).href;
+  const mark = node('--input-type=module', '-e',
+    `import { deleteSavedLane } from ${JSON.stringify(config)}; await deleteSavedLane('fixture-stopped-id');`);
+  assert.equal(mark.status, 0, mark.stderr);
+
+  const result = run(...summaryArgs);
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(result.stderr, '');
+  assert.deepEqual(JSON.parse(result.stdout), {
+    schemaVersion: 1, source: 'lane-manager', kind: 'saved-lane-summary',
+    total: 2, fresh: 1, resume: 1, skipped: 2,
+  });
+  assert.doesNotMatch(result.stdout, /fixture-|56789|1234/);
+  for (const [name, raw] of files) assert.equal(readFileSync(join(dir, name), 'utf8'), raw);
+  const detailed = run('--list', '--json');
+  assert.equal(detailed.status, 0, detailed.stderr);
+  assert.match(detailed.stdout, /fixture-name|fixture-working-dir/);
+});
+
+test('summary requires read-only JSON inventory without per-lane options', t => {
+  const { dir, run } = fixture(t);
+  for (const args of [
+    ['--summary'], ['--summary', '--json'], ['--summary', '--list'],
+    ...[['--find', 'demo'], ['--recent', '1'], ['--restore-mode', 'fresh'], ['--check-cwd'], ['--details'], ['--usage'],
+      ['--check-template', 'demo']].map(flags => [...summaryArgs, ...flags]),
+  ]) {
+    const result = run(...args);
+    assert.equal(result.status, 1);
+    assert.equal(result.stdout, '');
+    assert.match(result.stderr, /--summary/);
+  }
+  const empty = run(...summaryArgs);
+  assert.equal(empty.status, 0, empty.stderr);
+  assert.deepEqual(JSON.parse(empty.stdout), {
+    schemaVersion: 1, source: 'lane-manager', kind: 'saved-lane-summary',
+    total: 0, fresh: 0, resume: 0, skipped: 0,
+  });
+  assert.equal(existsSync(dir), false);
+  mkdirSync(join(dir, '..'), { recursive: true });
+  writeFileSync(dir, 'not a directory');
+  const failed = run(...summaryArgs);
+  assert.equal(failed.status, 1);
+  assert.equal(failed.stdout, '');
+  assert.match(failed.stderr, /Could not read saved lanes/);
+  assert.doesNotMatch(failed.stderr, /lm-list-|ENOTDIR|node:fs/);
+});
