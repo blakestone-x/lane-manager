@@ -167,11 +167,8 @@ export async function scanSavedLanes(): Promise<{ lanes: PersistedLane[]; skippe
 
 export async function listSavedLanes(): Promise<PersistedLane[]> {
   await ensureConfigDir();
-  try {
-    return (await scanSavedLanes()).lanes;
-  } catch {
-    return [];
-  }
+  // Bulk restore must distinguish a failed scan from an empty inventory.
+  return (await scanSavedLanes()).lanes;
 }
 
 export async function deleteSavedLane(id: string): Promise<void> {

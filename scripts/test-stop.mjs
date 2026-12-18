@@ -279,3 +279,35 @@ test('/restore reports a failed launch and keeps going without rewriting the fai
   assert.equal(manager.getActiveLane().id, 'b');
   await saveLane(manager.getLane('a').toPersisted());
 });
+
+test('/restore distinguishes an unreadable inventory from an empty one and can retry', async t => {
+  const manager = new LaneManager();
+  const start = Lane.prototype.start.mock;
+  const original = readFileSync(join(dir, 'a.json'));
+  writeFileSync(join(dir, 'corrupt.json'), '{');
+  const readdir = fs.readdir;
+  let code = 'EACCES';
+  t.mock.method(fs, 'readdir', async (path, ...args) => {
+    if (path === dir && code) throw Object.assign(new Error('synthetic path detail'), { code });
+    return readdir(path, ...args);
+  });
+
+  assert.deepEqual(await handleCommand('/restore', manager), {
+    ok: false, restored: 0, message: 'Could not read saved lanes. Check lane storage.',
+  });
+  assert.equal(start.callCount(), 0);
+  assert.deepEqual(readFileSync(join(dir, 'a.json')), original);
+
+  code = 'ENOENT';
+  assert.deepEqual(await handleCommand('/restore', manager), {
+    ok: true, restored: 0, message: 'Restored 0 lane(s) from disk',
+  });
+  assert.equal(start.callCount(), 0);
+
+  code = '';
+  assert.deepEqual(await handleCommand('/restore', manager), {
+    ok: true, restored: 1, message: 'Restored 1 lane(s) from disk',
+  });
+  assert.equal(start.callCount(), 1);
+  assert.deepEqual(readFileSync(join(dir, 'a.json')), original);
+});
