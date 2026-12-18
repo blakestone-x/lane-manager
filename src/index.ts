@@ -88,7 +88,7 @@ async function main() {
       if (opts.explainSkips && skipped > 0) {
         const { duplicate, invalid, unreadable } = skipReasons;
         console.error(`Skipped files: ${duplicate} duplicate, ${invalid} invalid, ${unreadable} unreadable.`);
-        if (duplicate) console.error('Duplicates: the first valid save per lane ID stays in the plan.');
+        if (duplicate) console.error('Duplicates: the matching autosave wins if valid; otherwise the first valid copy stays in the plan.');
         if (invalid) console.error('Invalid saves: check UTF-8, JSON, and saved lane metadata.');
         if (unreadable) console.error('Unreadable saves: check file access or whether saves moved.');
       }

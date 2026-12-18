@@ -68,9 +68,12 @@ an executable whose name starts with a dash.
 `lm --list --json` returns `{lanes, skipped}`. Each lane includes `name`, `cwd`,
 `lastActivity` (Unix milliseconds or `null`), and `restore` (`resume` or `fresh`).
 This is the saved restore plan, not a live status check or proof the session
-still exists. Like restore, the list uses the first valid file in filename
-order for each lane ID. Copies with the same ID count toward `skipped`, as
-do unreadable files, missing basic metadata and malformed message logs.
+still exists. For each lane ID, list and restore prefer the valid autosave
+named exactly `<lane-id>.json` with that same ID inside it. If that file is
+missing or invalid, they use the first valid copy in filename order. They
+do not guess which backup is newest. Copies with the same ID count toward
+`skipped`, as do unreadable files, missing basic metadata and malformed
+message logs.
 Saved `model` and `systemPrompt` values are optional. If either is present
 but not a string, restore skips that copy rather than dropping the setting.
 A save that would resume with a non-string or whitespace-only session ID is
@@ -96,7 +99,7 @@ exits nonzero without producing JSON; a missing inventory yields zero counts.
 Summary mode does not accept filters or per-lane options.
 
 Before restoring, add `--explain-skips` to see why files were skipped:
-a duplicate is a valid copy of an already selected lane ID, invalid means
+a duplicate is an extra valid copy of a lane ID, invalid means
 UTF-8, JSON, or saved lane validation failed, and unreadable means the file
 could not be read. These counts go only to stderr and contain no names,
 paths, or disk errors. The version 1 JSON, exit behavior, and restore plan

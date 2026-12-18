@@ -25,7 +25,7 @@ for (const healthy of [true, false]) {
     writeFileSync(damaged, '{synthetic broken save');
     if (healthy) {
       writeFileSync(join(dir, 'a.json'), saved('a', 'fictional'));
-      writeFileSync(join(dir, 'copy.json'), saved('a', 'fictional'));
+      writeFileSync(join(dir, '0-earlier-copy.json'), saved('a', 'stale-backup-fixture'));
       writeFileSync(join(dir, 'stopped-copy.json'), saved('stop', 'stopped'));
       const stopped = createHash('sha256').update(JSON.stringify('stop')).digest('hex');
       mkdirSync(join(dir, '.stopped', stopped), { recursive: true });
@@ -83,6 +83,8 @@ for (const healthy of [true, false]) {
     assert.ok(!output.includes('private-invalid-synthetic') && !output.includes('private-unreadable-synthetic'));
     assert.equal(readFileSync(damaged, 'utf8'), '{synthetic broken save');
     if (healthy) {
+      assert.ok(output.includes('fictional'), 'startup should open the current autosave');
+      assert.ok(!output.includes('stale-backup-fixture'));
       assert.equal(readFileSync(trace, 'utf8'), 'a\n');
       let from = await command('restore');
       await seen('Restored 0 lane(s) from disk', from);
@@ -91,7 +93,10 @@ for (const healthy of [true, false]) {
 
       // Repair the fixture with a valid save. The running lane, backup and
       // stopped record should not be relaunched or counted as broken saves.
-      writeFileSync(damaged, saved('repaired', 'repair fixture'));
+      rmSync(damaged);
+      const repairedPath = join(dir, 'repaired.json');
+      writeFileSync(repairedPath, saved('repaired', 'repair fixture'));
+      writeFileSync(join(dir, '0-repaired-copy.json'), saved('repaired', 'stale-repaired-fixture'));
       rmdirSync(unreadable);
       from = output.length;
       child.stdin.write('\x1b');
@@ -101,8 +106,11 @@ for (const healthy of [true, false]) {
       assert.ok(!output.slice(from).includes('Skipped'));
       assert.equal(readFileSync(trace, 'utf8'), 'a\nrepaired\n');
       assert.equal(readFileSync(join(dir, 'a.json'), 'utf8'), saved('a', 'fictional'));
-      assert.equal(readFileSync(join(dir, 'copy.json'), 'utf8'), saved('a', 'fictional'));
-      assert.equal(readFileSync(damaged, 'utf8'), saved('repaired', 'repair fixture'));
+      assert.equal(readFileSync(join(dir, '0-earlier-copy.json'), 'utf8'), saved('a', 'stale-backup-fixture'));
+      assert.ok(output.slice(from).includes('repair fixture'));
+      assert.ok(!output.slice(from).includes('stale-repaired-fixture'));
+      assert.equal(readFileSync(repairedPath, 'utf8'), saved('repaired', 'repair fixture'));
+      assert.equal(readFileSync(join(dir, '0-repaired-copy.json'), 'utf8'), saved('repaired', 'stale-repaired-fixture'));
     } else {
       assert.equal(existsSync(trace), false);
     }

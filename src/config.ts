@@ -166,24 +166,28 @@ export async function scanSavedLanes(): Promise<{
     if ((err as NodeJS.ErrnoException).code === 'ENOENT') return { lanes: [], skipped: 0, skipReasons };
     throw err;
   }
-  const lanes: PersistedLane[] = [];
-  // restoreAll keeps the first valid save per ID in sorted filename order.
-  // A copy must not add another lane (or its usage) to the restore plan.
-  const seen = new Set<string>();
+  // Autosave commits to <id>.json. Prefer a valid matching file over backup
+  // names so the newly saved state is visible after another restart.
+  const selected = new Map<string, { lane: PersistedLane; canonical: boolean }>();
   const countReadFailure = (reason: LaneReadFailure) => { skipReasons[reason]++; };
   for (const f of files.sort()) {
     if (!f.endsWith('.json')) continue;
     const lane = await readLaneFile(f, countReadFailure);
     if (!lane) continue;
-    if (seen.has(lane.config.id)) {
+    const id = lane.config.id;
+    const canonical = f === `${id}.json`;
+    const previous = selected.get(id);
+    if (previous) {
       skipReasons.duplicate++;
+      if (canonical && !previous.canonical) selected.set(id, { lane, canonical });
       continue;
     }
     // Intentionally stopped copies aren't unreadable or duplicate warnings.
-    if (await isStopped(lane.config.id)) continue;
-    seen.add(lane.config.id);
-    lanes.push(lane);
+    if (await isStopped(id)) continue;
+    selected.set(id, { lane, canonical });
   }
+  // Map replacement keeps the ID's position on the original sorted scan.
+  const lanes = Array.from(selected.values(), ({ lane }) => lane);
   const { duplicate, invalid, unreadable } = skipReasons;
   return { lanes, skipped: duplicate + invalid + unreadable, skipReasons };
 }

@@ -210,6 +210,58 @@ test('a failed save still permits newer snapshots and removal', t => {
   });
 });
 
+test('canonical autosaves outrank earlier backup filenames, with deterministic fallback', t => {
+  const { dir, run } = fixture(t);
+  mkdirSync(dir, { recursive: true });
+  const record = (id, name, lastActivity, sessionEstablished = false) => JSON.stringify({
+    config: { id, name, cwd: '/demo', sessionId: 'synthetic-session' }, sessionEstablished, lastActivity,
+    messages: [{ content: name, role: 'assistant' }],
+  });
+  const entries = [
+    ['00-old-copy.json', record('z', 'First backup', 1)],
+    ['01-newer-copy.json', record('z', 'Other backup', 9)],
+    ['a.json', record('a', 'Neighbor', 3)],
+    ['z.json', record('z', 'Current autosave', 7, true)],
+  ];
+  for (const [name, raw] of entries) writeFileSync(join(dir, name), raw);
+
+  const listed = () => {
+    const result = run('--list', '--json');
+    assert.equal(result.status, 0, result.stderr);
+    return JSON.parse(result.stdout);
+  };
+  const neighbor = { name: 'Neighbor', cwd: '/demo', lastActivity: 3, restore: 'fresh' };
+  const primary = listed();
+  assert.deepEqual(primary, { lanes: [
+    { name: 'Current autosave', cwd: '/demo', lastActivity: 7, restore: 'resume' }, neighbor,
+  ], skipped: 2 });
+  const summary = run('--list', '--summary', '--json', '--explain-skips');
+  assert.equal(summary.status, 0, summary.stderr);
+  assert.deepEqual(JSON.parse(summary.stdout), {
+    schemaVersion: 1, source: 'lane-manager', kind: 'saved-lane-summary', total: 2, fresh: 1, resume: 1, skipped: 2,
+  });
+  assert.match(summary.stderr, /2 duplicate, 0 invalid, 0 unreadable/);
+  for (const [name, raw] of entries) assert.equal(readFileSync(join(dir, name), 'utf8'), raw);
+
+  writeFileSync(join(dir, 'z.json'), '{');
+  assert.deepEqual(listed(), { lanes: [
+    { name: 'First backup', cwd: '/demo', lastActivity: 1, restore: 'fresh' }, neighbor,
+  ], skipped: 2 });
+  const first = { name: 'First backup', cwd: '/demo', lastActivity: 1, restore: 'fresh' };
+  rmSync(join(dir, 'z.json'));
+  assert.deepEqual(listed(), { lanes: [first, neighbor], skipped: 1 });
+
+  // A matching basename must not lend authority to someone else's ID.
+  writeFileSync(join(dir, 'z.json'), record('other-id', 'Different lane', 4));
+  assert.deepEqual(listed(), { lanes: [first, neighbor,
+    { name: 'Different lane', cwd: '/demo', lastActivity: 4, restore: 'fresh' },
+  ], skipped: 1 });
+  rmSync(join(dir, 'z.json'));
+  // Exact spelling, not a case-folded canonical name (works on all volumes).
+  writeFileSync(join(dir, 'Z.json'), record('z', 'Different casing', 8));
+  assert.deepEqual(listed(), { lanes: [first, neighbor], skipped: 2 });
+});
+
 test('broken transcripts cannot displace a usable copy or crash the restore pane', t => {
   const { dir, run, node } = fixture(t);
   mkdirSync(dir, { recursive: true });
