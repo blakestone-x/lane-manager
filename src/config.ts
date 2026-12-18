@@ -188,10 +188,13 @@ export async function scanSavedLanes(): Promise<{
   return { lanes, skipped: duplicate + invalid + unreadable, skipReasons };
 }
 
-export async function listSavedLanes(): Promise<PersistedLane[]> {
+export async function listSavedLanes(onUnavailableSaves?: (count: number) => void): Promise<PersistedLane[]> {
   await ensureConfigDir();
-  // Bulk restore must distinguish a failed scan from an empty inventory.
-  return (await scanSavedLanes()).lanes;
+  // Bulk restore must distinguish failed reads from an empty inventory.
+  // Benign duplicate copies aren't a restore failure.
+  const { lanes, skipReasons } = await scanSavedLanes();
+  onUnavailableSaves?.(skipReasons.invalid + skipReasons.unreadable);
+  return lanes;
 }
 
 export async function deleteSavedLane(id: string): Promise<void> {

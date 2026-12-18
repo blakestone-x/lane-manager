@@ -305,9 +305,12 @@ test('/restore distinguishes an unreadable inventory from an empty one and can r
   assert.equal(start.callCount(), 0);
 
   code = '';
-  assert.deepEqual(await handleCommand('/restore', manager), {
-    ok: true, restored: 1, message: 'Restored 1 lane(s) from disk',
-  });
+  const retry = await handleCommand('/restore', manager);
+  assert.equal(retry.ok, false, 'a damaged neighbor still needs attention');
+  assert.equal(retry.restored, 1);
+  assert.match(retry.message, /Restored 1 lane\(s\) from disk/);
+  assert.match(retry.message, /Skipped 1 unreadable or invalid save file/);
   assert.equal(start.callCount(), 1);
   assert.deepEqual(readFileSync(join(dir, 'a.json')), original);
+  assert.equal(readFileSync(join(dir, 'corrupt.json'), 'utf8'), '{');
 });

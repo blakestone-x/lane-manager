@@ -124,8 +124,11 @@ export class LaneManager extends EventEmitter {
     return lane;
   }
 
-  async restoreAll(onLaunchFailure?: () => void): Promise<number> {
-    const all = await listSavedLanes();
+  async restoreAll(
+    onLaunchFailure?: () => void,
+    onUnavailableSaves?: (count: number) => void,
+  ): Promise<number> {
+    const all = await listSavedLanes(onUnavailableSaves);
     let count = 0;
     for (const p of all) {
       if (!this.lanes.has(p.config.id) && !this.stoppedIds.has(p.config.id)) {

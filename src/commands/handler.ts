@@ -242,20 +242,23 @@ function cmdTemplates(): CommandResult {
 
 export async function cmdRestore(manager: LaneManager): Promise<CommandResult & { restored: number }> {
   let failed = 0;
+  let unavailable = 0;
   let restored: number;
   try {
-    restored = await manager.restoreAll(() => { failed++; });
+    restored = await manager.restoreAll(() => { failed++; }, count => { unavailable = count; });
   } catch {
     return { ok: false, restored: 0, message: 'Could not read saved lanes. Check lane storage.' };
   }
-  const message = `Restored ${restored} lane(s) from disk`;
+  let message = `Restored ${restored} lane(s) from disk`;
   if (failed) {
-    return {
-      ok: false, restored,
-      message: `${message}; could not start ${failed} saved lane(s). Saves kept for /restore retry.`,
-    };
+    message += `; could not start ${failed} saved lane(s). Saves kept for /restore retry.`;
   }
-  return { ok: true, restored, message };
+  if (unavailable) {
+    message += `\nSkipped ${unavailable} unreadable or invalid save file(s).` +
+      '\nInspect with lm --list --summary --json --explain-skips' +
+      '\nAfter repairing the saves, retry /restore.';
+  }
+  return { ok: failed === 0 && unavailable === 0, restored, message };
 }
 
 function cmdHelp(): CommandResult {

@@ -229,6 +229,12 @@ If a saved lane fails to start during startup or `/restore`, other lanes still
 open. The notice reports how many failed, and their saves stay intact so you
 can retry with `/restore` after fixing the launch problem.
 
+Startup and `/restore` also report unreadable or invalid save files
+without stopping healthy lanes from opening. Those files are left untouched.
+Use `lm --list --summary --json --explain-skips` to inspect the counts, then
+repair the saves locally before retrying. Valid duplicate copies and stopped
+lanes aren't reported as restore failures.
+
 If two restored lanes share a name, use **Tab** to focus the one you want,
 then run `/pause` or `/resume` **without a name**.
 If a target is ambiguous, neither lane changes. Use the exact ID from
