@@ -55,6 +55,7 @@ function cmdNew(args: string[], manager: LaneManager): CommandResult {
     return { ok: false, message: 'Usage: /new <name> [cwd] [--template <name>] [--model <alias>] [--bypass]' };
   }
   const name = args[0];
+  if (name.startsWith('-')) return { ok: false, message: 'Enter a lane name before options: /new <name> [cwd] [options]' };
   if (name.includes('"')) return { ok: false, message: 'Use a single unquoted lane name.' };
   let cwd: string | undefined;
   let template: string | undefined;
@@ -74,7 +75,9 @@ function cmdNew(args: string[], manager: LaneManager): CommandResult {
       else model = value;
     } else if (a === '--bypass') bypass = true;
     else if (a === '--no-bypass') bypass = false;
-    else {
+    else if (a.startsWith('-')) {
+      return { ok: false, message: `Unknown /new option: ${a}. Quote a directory starting with "-" or prefix it with ./.` };
+    } else {
       const path = /^"([^"]+)"$/.exec(a)?.[1];
       if (cwd !== undefined || (path === undefined && a.includes('"'))) {
         return { ok: false, message: 'Use one directory. Quote paths with spaces: /new docs "My Project"' };

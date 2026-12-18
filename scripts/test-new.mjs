@@ -59,3 +59,23 @@ test('/new passes quoted template names intact and keeps the directory separate'
   assert.equal((await run('/new docs --template "-draft"')).ok, true);
   assert.equal(created[1].template, '-draft');
 });
+
+test('/new rejects option typos instead of opening a lane in that directory', async () => {
+  const { created, run } = fixture();
+  for (const input of ['/new docs --templat', '/new docs -x', '/new docs /work --templat']) {
+    const result = await run(input);
+    assert.equal(result.ok, false, input);
+    assert.match(result.message, /unknown \/new option/i);
+  }
+  for (const input of ['/new --template docs', '/new -m sonnet']) {
+    const result = await run(input);
+    assert.equal(result.ok, false, input);
+    assert.match(result.message, /lane name before options/i);
+  }
+  assert.deepEqual(created, []);
+
+  assert.equal((await run('/new docs "./-work files"')).ok, true);
+  assert.equal((await run('/new docs "--work"')).ok, true);
+  assert.equal((await run('/new docs ./-draft')).ok, true);
+  assert.deepEqual(created.map(lane => lane.cwd), ['./-work files', '--work', './-draft']);
+});
