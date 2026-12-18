@@ -107,3 +107,48 @@ test('commands preserve lane input through cancellation, resize and removal', as
   await seen(/ESC cancel/);
   await seen(/cmd › \//);
 });
+
+for (const [kind, earlier] of [
+  ['short lines', Array.from({ length: 9 }, (_, i) => `line-${i}`).join('\n')],
+  ['wide code and a blank row', 'line-0\n' + '界'.repeat(90) + '\n\nend of code'],
+]) {
+  test(`a transcript with ${kind} does not overlap recent replies`, async t => {
+    const tokens = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, costUsd: 0 };
+    const messages = [
+      { role: 'assistant', content: earlier },
+      { role: 'user', content: 'One quick follow-up' },
+      { role: 'assistant', content: 'Newest reply is visible' },
+    ];
+    const lane = { id: 'a', name: 'Docs', cwd: '/synthetic', tokens, status: 'idle', messages };
+    const manager = Object.assign(new EventEmitter(), {
+      listLanes: () => [lane],
+      getActiveLane: () => lane,
+      getTotalTokens: () => tokens,
+    });
+    let frame = '';
+    const stdout = Object.assign(new Writable({
+      write(chunk, encoding, finish) { frame = chunk.toString(); finish(); },
+    }), { columns: 100, rows: 23 });
+    const stdin = Object.assign(new PassThrough(), {
+      isTTY: true, setRawMode: () => stdin, ref: () => stdin, unref: () => stdin,
+    });
+    const app = render(React.createElement(App, { manager }), {
+      stdout, stdin, debug: true, patchConsole: false, exitOnCtrlC: false,
+    });
+    t.after(() => { app.unmount(); stdin.destroy(); });
+    for (let i = 0; i < 50 && !/Newest reply is visible/.test(frame); i++) await delay(10);
+    assert.match(frame, /Newest reply is visible/);
+    assert.match(frame, /One quick follow-up/);
+    assert.doesNotMatch(frame, /line-0/);
+    assert.match(frame, /message this lane/);
+
+    // Earlier messages are only omitted from the small viewport.
+    for (let i = 0; i < 50 && !manager.listenerCount('event'); i++) await delay(10);
+    assert.ok(manager.listenerCount('event'));
+    stdout.rows = 39;
+    stdout.emit('resize');
+    for (let i = 0; i < 50 && !/line-0/.test(frame); i++) await delay(10);
+    assert.match(frame, /line-0/);
+    assert.match(frame, /Newest reply is visible/);
+  });
+}

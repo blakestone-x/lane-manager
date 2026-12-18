@@ -2,6 +2,7 @@ import React from 'react';
 import { Box, Text } from 'ink';
 import Spinner from 'ink-spinner';
 import TextInput from 'ink-text-input';
+import wrapAnsi from 'wrap-ansi';
 import { LaneState, LaneStatus, LaneMessage } from '../types.js';
 
 const HEADER_HEIGHT = 4;
@@ -32,7 +33,9 @@ export function LanePane({
   const borderStyle = focused ? 'double' : 'single';
 
   const bodyHeight = height - MIN_LANE_PANE_HEIGHT;
-  const visible = pickVisibleMessages(lane.messages, bodyHeight - 2, width);
+  const visible = bodyHeight > 2
+    ? pickVisibleMessages(lane.messages, bodyHeight - 2, Math.max(1, width - 4))
+    : [];
 
   return (
     <Box flexDirection="column" width={width} height={height}>
@@ -81,8 +84,8 @@ export function LanePane({
                 : 'No messages yet. Type below to chat.'}
             </Text>
           ) : (
-            visible.map((m, i) => (
-              <MessageBlock key={i} message={m} maxWidth={width - 4} />
+            visible.map((message, i) => (
+              <MessageBlock key={i} {...message} />
             ))
           )}
         </Box>
@@ -114,18 +117,17 @@ export function LanePane({
   );
 }
 
-function MessageBlock({ message, maxWidth }: { message: LaneMessage; maxWidth: number }) {
-  const prefix = prefixOf(message.role, message.toolName);
-  const color = roleColorOf(message.role);
-  const label = labelOf(message.role, message.toolName);
-  const body = truncateForPane(message.content, maxWidth * 4);
+interface DisplayMessage {
+  heading: string;
+  color: string;
+  body: string;
+}
 
+function MessageBlock({ heading, color, body }: DisplayMessage) {
   return (
     <Box flexDirection="column" marginBottom={1}>
       <Box>
-        <Text color={color} bold>
-          {prefix} {label}
-        </Text>
+        <Text color={color} bold>{heading}</Text>
       </Box>
       <Box>
         <Text wrap="wrap">{body}</Text>
@@ -137,21 +139,24 @@ function MessageBlock({ message, maxWidth }: { message: LaneMessage; maxWidth: n
 function pickVisibleMessages(
   messages: LaneMessage[],
   bodyHeight: number,
-  width: number
-): LaneMessage[] {
-  const approxLinesPer = (m: LaneMessage): number => {
-    const chars = Math.max(1, m.content.length);
-    const perLine = Math.max(20, width - 6);
-    return 2 + Math.ceil(chars / perLine);
-  };
+  contentWidth: number
+): DisplayMessage[] {
+  // Count the same hard wrapping Ink uses, including explicit blank lines,
+  // on the capped display text rather than the full saved transcript.
+  const rows = (text: string) => text
+    ? wrapAnsi(text, contentWidth, { trim: false, hard: true }).split('\n').length
+    : 0;
 
   let used = 0;
-  const picked: LaneMessage[] = [];
+  const picked: DisplayMessage[] = [];
   for (let i = messages.length - 1; i >= 0; i--) {
-    const m = messages[i];
-    const cost = approxLinesPer(m);
+    const { content, role, toolName } = messages[i];
+    const heading = truncateForPane(`${prefixOf(role, toolName)} ${labelOf(role, toolName)}`, contentWidth * 4);
+    const body = truncateForPane(content, contentWidth * 4);
+    const cost = rows(heading) + rows(body) + 1; // block's bottom margin
+    // Always show the newest message, even if only its beginning can fit.
     if (used + cost > bodyHeight && picked.length > 0) break;
-    picked.push(m);
+    picked.push({ heading, body, color: roleColorOf(role) });
     used += cost;
   }
   return picked.reverse();
