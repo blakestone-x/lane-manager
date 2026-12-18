@@ -1,4 +1,5 @@
 import { EventEmitter } from 'events';
+import { isAbsolute, parse, resolve } from 'node:path';
 import { v4 as uuidv4 } from 'uuid';
 import { Lane, type SendOutcome } from './lane.js';
 import { LaneConfig, LaneEvent, LaneState, LaneTokenUsage, PersistedLane } from './types.js';
@@ -54,10 +55,16 @@ export class LaneManager extends EventEmitter {
       systemPrompt = systemPrompt ?? tpl.systemPrompt;
     }
 
+    // Bind new lanes to their launch folder before the cwd reaches either the
+    // session or autosave. A later CLI invocation may start somewhere else.
+    const launchCwd = expandHome(cwd ?? process.cwd());
+    // On Windows a lone root separator is absolute but still uses the
+    // current drive; qualify it before saving as well.
+    const onCurrentDrive = process.platform === 'win32' && parse(launchCwd).root.length === 1;
     const config: LaneConfig = {
       id,
       name: opts.name,
-      cwd: expandHome(cwd ?? process.cwd()),
+      cwd: isAbsolute(launchCwd) && !onCurrentDrive ? launchCwd : resolve(launchCwd),
       systemPrompt,
       model: opts.model ?? this.defaultModel,
       template,

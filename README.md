@@ -136,8 +136,11 @@ the local lane ID, not the Claude session ID.
 
 Before restoring saved lanes after moving or deleting projects, run
 `lm --list --check-cwd`. It checks only displayed lanes, after filtering and
-`--recent`, and resolves relative directories from the calling folder, just
-like launching a lane. With `--json`, each row gets a `cwdStatus` of
+`--recent`. New lanes save an absolute working directory, so this check and
+restore keep using the folder chosen at creation even if you run Lane
+Manager from elsewhere. Older saves containing a relative directory still
+use the calling folder; Lane Manager cannot infer their original location.
+With `--json`, each row gets a `cwdStatus` of
 `directory`, `missing`, `not-directory`, or `unavailable` (the path could
 not be inspected). The command still prints the complete report and exits
 1 if any displayed directory does not pass. An empty selection exits 0;
@@ -176,7 +179,9 @@ Drops "Lane Manager.lnk" on your Desktop; double-click to launch via `scripts\la
 From another project, use the full launcher path, for example
 `bash ~/code/lane-manager/scripts/launch.sh --check-template docs`.
 The launcher builds in the package directory if needed, but relative template
-paths and the default working directory use the folder you launched from.
+paths and the default working directory use the folder you launched from
+when creating a lane. The resulting lane saves that directory as an
+absolute path for future restores.
 
 ## Using the UI
 
