@@ -1,5 +1,6 @@
 import { LaneManager } from '../lane-manager.js';
 import { loadTemplates, templatesPath } from '../templates.js';
+import type { LaneState } from '../types.js';
 
 export interface CommandResult {
   ok: boolean;
@@ -114,6 +115,10 @@ function cmdList(manager: LaneManager): CommandResult {
   return { ok: true, message: lines.join('\n') };
 }
 
+function matchingLanes(lanes: LaneState[], target: string, byId: boolean): LaneState[] {
+  return lanes.filter(lane => lane.id === target || (!byId && lane.name === target));
+}
+
 async function cmdKill(args: string[], manager: LaneManager): Promise<CommandResult> {
   const byId = args[0] === '--id';
   if (args.length !== (byId ? 2 : 1)) {
@@ -122,7 +127,7 @@ async function cmdKill(args: string[], manager: LaneManager): Promise<CommandRes
   const target = byId ? args[1] : args[0];
   // A stop persists across restarts. Never guess between two names or
   // silently prefer an ID that also names a different lane.
-  const matches = manager.listLanes().filter(l => l.id === target || (!byId && l.name === target));
+  const matches = matchingLanes(manager.listLanes(), target, byId);
   if (matches.length > 1) {
     return { ok: false, message: 'Ambiguous lane. Check /list and use /kill --id <id>.' };
   }
@@ -138,13 +143,26 @@ async function cmdKill(args: string[], manager: LaneManager): Promise<CommandRes
 }
 
 function cmdPauseResume(command: 'pause' | 'resume', args: string[], manager: LaneManager): CommandResult {
-  if (args.length > 1) return { ok: false, message: `Usage: /${command} [name]` };
-  // Names can repeat after restore. Tab focuses a lane by ID, not by name.
+  const byId = args[0] === '--id';
+  const usage = { ok: false, message: `Usage: /${command} [name] or /${command} --id <id>` };
+  if (byId ? args.length !== 2 : args.length > 1) return usage;
   const focused = args.length === 0 ? manager.getActiveLane() : null;
-  const target = focused?.id ?? args[0];
-  if (!target) return { ok: false, message: `Usage: /${command} [name]` };
-  const ok = command === 'pause' ? manager.pauseLane(target) : manager.resumeLane(target);
-  if (!ok) return { ok: false, message: `Lane not found: ${target}` };
+  const target = focused?.id ?? (byId ? args[1] : args[0]);
+  if (!target) return usage;
+
+  const missing = { ok: false, message: `Lane not found: ${target}` };
+  let id = target;
+  if (!focused) {
+    const matches = matchingLanes(manager.listLanes(), target, byId);
+    if (!matches.length) return missing;
+    if (matches.length > 1) {
+      return { ok: false, message: `Ambiguous lane. Check /list and use /${command} --id <id>.` };
+    }
+    id = matches[0].id;
+  }
+
+  const ok = command === 'pause' ? manager.pauseLane(id) : manager.resumeLane(id);
+  if (!ok) return missing;
   const action = command === 'pause' ? 'Paused' : 'Resumed';
   return { ok: true, message: `${action} ${focused?.name ?? target}` };
 }
@@ -168,7 +186,7 @@ function cmdMessage(command: 'send' | 'bridge', input: string, manager: LaneMana
   const lanes = manager.listLanes();
   const ids: string[] = [];
   for (const target of targets) {
-    const matches = lanes.filter(l => l.id === target || (!byId && l.name === target));
+    const matches = matchingLanes(lanes, target, byId);
     if (!matches.length) return { ok: false, message: `Lane not found: ${target}` };
     if (matches.length > 1) {
       return { ok: false, message: `Ambiguous lane: ${target}. Check /list and use /${command} ${flag} ${args}.` };
@@ -248,7 +266,9 @@ Commands:
   /kill <name>                     Stop and remove a lane
   /kill --id <id>                  Stop by exact lane ID from /list
   /pause [name]                    Pause a lane (default: focused)
+  /pause --id <id>                 Pause by exact lane ID
   /resume [name]                   Resume a paused lane (default: focused)
+  /resume --id <id>                Resume by exact lane ID
   /bridge <from> <to> <message>    Inject context from one lane to another
   /bridge --ids <from> <to> <msg>  Bridge by exact lane IDs from /list
   /send <name> <message>           Send a message to a specific lane

@@ -169,8 +169,8 @@ paths and the default working directory use the folder you launched from.
 | `/switch <name>` | Focus a different lane |
 | `/list` (or `/ls`) | List all lanes |
 | `/kill <name>` or `/kill --id <id>` | Stop and remove one lane |
-| `/pause [name]` | Pause a lane (default: focused) |
-| `/resume [name]` | Resume a paused lane (default: focused) |
+| `/pause [name]`, `/pause --id <id>` | Pause a lane (default: focused) |
+| `/resume [name]`, `/resume --id <id>` | Resume a paused lane (default: focused) |
 | `/bridge <from> <to> <msg>` | Inject context from one lane into another |
 | `/send <name> <msg>` | Send message to a specific lane |
 | `/status` | Overview of all lanes + tokens + cost |
@@ -209,6 +209,8 @@ can retry with `/restore` after fixing the launch problem.
 
 If two restored lanes share a name, use **Tab** to focus the one you want,
 then run `/pause` or `/resume` **without a name**.
+If a target is ambiguous, neither lane changes. Use the exact ID from
+`/list`, for example `/pause --id review-123` or `/resume --id review-123`.
 
 The [offline test](https://github.com/blakestone-x/lane-manager/blob/62f2d68b9e6d19ffe547742e5cc51876f5f69e8b/scripts/test-focus.mjs#L8-L37)
 restores two `review` lanes (IDs `a` and `b`) and `docs` (ID `c`), then focuses `b`.

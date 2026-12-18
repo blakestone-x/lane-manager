@@ -11,7 +11,7 @@ test('pause and resume target the focused pane when restored names repeat', asyn
   process.env.HOME = process.env.USERPROFILE = home;
   const dir = join(home, '.lane-manager', 'lanes');
   mkdirSync(dir, { recursive: true });
-  for (const [id, name] of [['a', 'review'], ['b', 'review'], ['c', 'docs']]) {
+  for (const [id, name] of [['a', 'review'], ['b', 'review'], ['c', 'docs'], ['d', 'a']]) {
     writeFileSync(join(dir, id + '.json'), JSON.stringify({ config: { id, name, cwd: join(home, id) } }));
   }
   const { handleCommand } = await import('../dist/commands/handler.js');
@@ -27,13 +27,24 @@ test('pause and resume target the focused pane when restored names repeat', asyn
   const run = input => handleCommand(input, manager);
   assert.equal((await run('/pause')).ok, false);
   assert.equal((await run('/resume')).ok, false);
-  assert.equal(await manager.restoreAll(), 3);
+  assert.equal(await manager.restoreAll(), 4);
   assert.equal(manager.setActiveLane('b'), true); // Tab changes focus by ID.
+  for (const command of ['pause', 'resume']) {
+    for (const ambiguous of ['review', 'a']) {
+      const result = await run(`/${command} ${ambiguous}`);
+      assert.equal(result.ok, false, `/${command} ${ambiguous}`);
+      assert.ok(result.message.includes(`/${command} --id <id>`));
+    }
+    assert.equal((await run(`/${command} --id docs`)).ok, false, 'explicit IDs must not match a name');
+  }
+  assert.deepEqual(calls, []);
+  assert.deepEqual(await run('/pause --id a'), { ok: true, message: 'Paused a' });
+  assert.deepEqual(await run('/resume --id a'), { ok: true, message: 'Resumed a' });
   assert.deepEqual(await run('/pause'), { ok: true, message: 'Paused review' });
   assert.deepEqual(await run('/resume'), { ok: true, message: 'Resumed review' });
   assert.equal((await run('/pause docs')).ok, true);
   assert.equal((await run('/resume docs')).ok, true);
-  assert.deepEqual(calls, [['pause', 'b'], ['resume', 'b'], ['pause', 'c'], ['resume', 'c']]);
+  assert.deepEqual(calls, [['pause', 'a'], ['resume', 'a'], ['pause', 'b'], ['resume', 'b'], ['pause', 'c'], ['resume', 'c']]);
 });
 
 test('malformed lane commands do not change focus, activity or restore all lanes', async () => {
@@ -45,7 +56,7 @@ test('malformed lane commands do not change focus, activity or restore all lanes
     resumeLane: () => calls.push('resume'),
     restoreAll: () => calls.push('restore'),
   };
-  for (const input of ['/switch api docs', '/focus api docs', '/pause api docs', '/resume api docs', '/restore api']) {
+  for (const input of ['/switch api docs', '/focus api docs', '/pause api docs', '/resume api docs', '/pause --id', '/resume --id a b', '/restore api']) {
     const result = await handleCommand(input, manager);
     assert.equal(result.ok, false, input);
     assert.match(result.message, /Usage:/);
