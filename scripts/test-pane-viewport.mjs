@@ -152,3 +152,67 @@ for (const [kind, earlier] of [
     assert.match(frame, /Newest reply is visible/);
   });
 }
+
+test('Escape recovers a parked lane draft after a long command notice', async t => {
+  const tokens = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, costUsd: 0 };
+  const lanes = ['Docs', 'Notes'].map(name => ({
+    id: name, name, cwd: '/synthetic/' + name, tokens, status: 'idle', messages: [],
+  }));
+  let active = lanes[0];
+  const sent = [];
+  const manager = Object.assign(new EventEmitter(), {
+    listLanes: () => lanes,
+    getActiveLane: () => active,
+    getTotalTokens: () => tokens,
+    setActiveLane(id) {
+      active = lanes.find(lane => lane.id === id);
+      this.emit('active-changed', active.id);
+    },
+    sendTo: (id, message) => sent.push([id, message]),
+  });
+  let frame = '';
+  const stdout = Object.assign(new Writable({
+    write(chunk, encoding, finish) { frame = chunk.toString(); finish(); },
+  }), { columns: 110, rows: 23 });
+  const stdin = Object.assign(new PassThrough(), {
+    isTTY: true, setRawMode: () => stdin, ref: () => stdin, unref: () => stdin,
+  });
+  const app = render(React.createElement(App, { manager }), {
+    stdout, stdin, debug: true, patchConsole: false, exitOnCtrlC: false,
+  });
+  t.after(() => { app.unmount(); stdin.destroy(); });
+  const seen = async pattern => {
+    for (let i = 0; i < 50 && !pattern.test(frame); i++) await delay(10);
+    assert.match(frame, pattern);
+  };
+  for (let i = 0; i < 50 && !manager.listenerCount('active-changed'); i++) await delay(10);
+  assert.ok(manager.listenerCount('active-changed'));
+
+  stdin.write('parked draft');
+  await seen(/› parked draft/);
+  stdin.write('\t');
+  await seen(/focus: Notes/);
+  stdin.write('/');
+  await seen(/ESC cancel/);
+  stdin.write('help');
+  await seen(/cmd › \/help/);
+  stdin.write('\r');
+  await seen(/Commands:/);
+  assert.match(frame, /ESC dismiss notice[\s\S]*Commands:/);
+  assert.doesNotMatch(frame, /\/synthetic\/Notes|message this lane/);
+  // Escape first cancels pending command input, not the prior result.
+  stdin.write('/');
+  await seen(/ESC cancel/);
+  stdin.write('not-a-command');
+  await delay(25); // Command input itself can be below the visible notice.
+  stdin.write('\x1b');
+  await seen(/ESC dismiss notice[\s\S]*Commands:/);
+  stdin.write('\t');
+  await seen(/focus: Docs/);
+  stdin.write('\x1b');
+  await seen(/› parked draft/);
+  assert.doesNotMatch(frame, /Commands:/);
+  stdin.write('\r');
+  for (let i = 0; i < 50 && !sent.length; i++) await delay(10);
+  assert.deepEqual(sent, [['Docs', 'parked draft']]);
+});

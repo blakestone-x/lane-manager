@@ -61,18 +61,18 @@ export function StatusBar({
           {tokens.costUsd > 0 ? ` $${tokens.costUsd.toFixed(4)}` : ''}
         </Text>
       </Box>
+      <Box>
+        <Text dimColor>
+          {mode === 'command'
+            ? 'ESC cancel │ Enter run'
+            : `${notice ? 'ESC dismiss notice │ ' : ''}Tab switch │ / command │ Enter send │ Ctrl+C quit`}
+        </Text>
+      </Box>
       {notice && (
         <Box>
           <Text color={noticeColor || 'yellow'}>{notice}</Text>
         </Box>
       )}
-      <Box>
-        <Text dimColor>
-          {mode === 'command'
-            ? 'ESC cancel │ Enter run'
-            : 'Tab switch │ / command │ Enter send │ Ctrl+C quit'}
-        </Text>
-      </Box>
     </Box>
   );
 }

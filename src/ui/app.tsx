@@ -93,6 +93,8 @@ export function App({ manager, initialNotice }: AppProps) {
       if (mode === 'command') {
         setMode('lane');
         setCommandInput('');
+      } else if (notice) {
+        setNotice(undefined);
       }
     } else if (!key.ctrl && !key.meta && inputChar === '/' && mode === 'lane' &&
                (activeId === null || paneHeight < MIN_LANE_PANE_HEIGHT)) {

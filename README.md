@@ -158,7 +158,7 @@ paths and the default working directory use the folder you launched from.
 - Panes are tiled left to right. The focused pane has a double border and an active input.
 - **Tab** / **Ctrl+N** cycle focus forward; **Shift+Tab** / **Ctrl+P** cycle backward.
 - Type a message inside the focused pane's input and press **Enter** to send.
-- Press **/** (with an empty pane input) to open the command bar at the bottom; **ESC** cancels.
+- Press **/** (with an empty pane input) to open the command bar at the bottom; **ESC** cancels command entry. Back in lane mode, **ESC** dismisses the command notice without clearing lane drafts.
 - When there are more lanes than panes that fit, cycling focus scrolls the visible window.
 
 ## Commands
