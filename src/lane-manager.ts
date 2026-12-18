@@ -72,10 +72,7 @@ export class LaneManager extends EventEmitter {
       bypassPermissions: opts.bypassPermissions ?? false,
     };
 
-    const lane = new Lane(config, { claudeExecutable: this.claudeExecutable });
-    this.attachLane(lane);
-    lane.start();
-    return lane;
+    return this.startLane(new Lane(config, { claudeExecutable: this.claudeExecutable }));
   }
 
   private attachLane(lane: Lane): void {
@@ -112,9 +109,12 @@ export class LaneManager extends EventEmitter {
   }
 
   private startRestoredLane(persisted: PersistedLane): Lane {
-    const lane = Lane.fromPersisted(persisted, { claudeExecutable: this.claudeExecutable });
-    // Startup can emit "starting" before throwing. Defer any launch-time
-    // snapshot until success, then autosave later activity normally.
+    return this.startLane(Lane.fromPersisted(persisted, { claudeExecutable: this.claudeExecutable }));
+  }
+
+  private startLane(lane: Lane): Lane {
+    // Startup can emit "starting" before throwing. Do not expose a pane or
+    // write a save until the synchronous start succeeds.
     let dirty = false;
     const markDirty = () => { dirty = true; };
     lane.on('event', markDirty);

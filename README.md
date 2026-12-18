@@ -233,6 +233,9 @@ address a lane named like that by its ID.
 
 ### Pausing the right pane
 
+If `/new` itself reports a startup error, the failed attempt leaves no lane
+or save. After fixing the launch problem, run `/new` again.
+
 If a saved lane fails to start during startup or `/restore`, other lanes still
 open. The notice reports how many failed, and their saves stay intact so you
 can retry with `/restore` after fixing the launch problem.
