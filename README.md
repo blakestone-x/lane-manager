@@ -95,6 +95,13 @@ files using the same rules as the detailed list. An unreadable inventory
 exits nonzero without producing JSON; a missing inventory yields zero counts.
 Summary mode does not accept filters or per-lane options.
 
+Before restoring, add `--explain-skips` to see why files were skipped:
+a duplicate is a valid copy of an already selected lane ID, invalid means
+UTF-8, JSON, or saved lane validation failed, and unreadable means the file
+could not be read. These counts go only to stderr and contain no names,
+paths, or disk errors. The version 1 JSON, exit behavior, and restore plan
+remain the same. No warning is printed if no files were skipped.
+
 To spot lanes that would start without their previous session, run
 `lm --list --restore-mode fresh`. Use `resume` instead for lanes that would
 attempt to reconnect. This only filters the displayed list, after duplicate

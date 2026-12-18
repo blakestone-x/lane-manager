@@ -672,6 +672,20 @@ test('saved-lane summary emits only portable counts and leaves saves untouched',
   });
   assert.doesNotMatch(result.stdout, /fixture-|56789|1234/);
   for (const [name, raw] of files) assert.equal(readFileSync(join(dir, name), 'utf8'), raw);
+  // A directory with a .json extension cannot be loaded as a save.
+  mkdirSync(join(dir, 'fixture-unreadable.json'));
+  const plain = run(...summaryArgs);
+  const explained = run(...summaryArgs, '--explain-skips');
+  assert.equal(explained.status, 0, explained.stderr);
+  assert.equal(plain.stderr, '');
+  assert.equal(explained.stdout, plain.stdout);
+  assert.deepEqual(JSON.parse(explained.stdout), {
+    schemaVersion: 1, source: 'lane-manager', kind: 'saved-lane-summary',
+    total: 2, fresh: 1, resume: 1, skipped: 3,
+  });
+  assert.match(explained.stderr, /^Skipped files: 1 duplicate, 1 invalid, 1 unreadable\./);
+  assert.doesNotMatch(explained.stderr, /fixture-|lm-list-|\.json|EISDIR/);
+  for (const [name, raw] of files) assert.equal(readFileSync(join(dir, name), 'utf8'), raw);
   const detailed = run('--list', '--json');
   assert.equal(detailed.status, 0, detailed.stderr);
   assert.match(detailed.stdout, /fixture-name|fixture-working-dir/);
@@ -681,6 +695,7 @@ test('summary requires read-only JSON inventory without per-lane options', t => 
   const { dir, run } = fixture(t);
   for (const args of [
     ['--summary'], ['--summary', '--json'], ['--summary', '--list'],
+    ['--explain-skips'], ['--list', '--json', '--explain-skips'],
     ...[['--find', 'demo'], ['--recent', '1'], ['--restore-mode', 'fresh'], ['--check-cwd'], ['--details'], ['--usage'],
       ['--check-template', 'demo']].map(flags => [...summaryArgs, ...flags]),
   ]) {
@@ -696,9 +711,14 @@ test('summary requires read-only JSON inventory without per-lane options', t => 
     total: 0, fresh: 0, resume: 0, skipped: 0,
   });
   assert.equal(existsSync(dir), false);
+  const explainedEmpty = run(...summaryArgs, '--explain-skips');
+  assert.equal(explainedEmpty.status, 0, explainedEmpty.stderr);
+  assert.equal(explainedEmpty.stdout, empty.stdout);
+  assert.equal(explainedEmpty.stderr, '');
+  assert.equal(existsSync(dir), false);
   mkdirSync(join(dir, '..'), { recursive: true });
   writeFileSync(dir, 'not a directory');
-  const failed = run(...summaryArgs);
+  const failed = run(...summaryArgs, '--explain-skips');
   assert.equal(failed.status, 1);
   assert.equal(failed.stdout, '');
   assert.match(failed.stderr, /Could not read saved lanes/);

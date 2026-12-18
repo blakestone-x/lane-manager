@@ -121,12 +121,28 @@ function parseSavedLane(data: Buffer): PersistedLane | null {
   return lane;
 }
 
-async function readLaneFile(filename: string): Promise<PersistedLane | null> {
+type LaneReadFailure = 'invalid' | 'unreadable';
+
+async function readLaneFile(
+  filename: string,
+  onFailure?: (reason: LaneReadFailure) => void,
+): Promise<PersistedLane | null> {
+  let data: Buffer;
   try {
-    return parseSavedLane(await fs.readFile(path.join(LANES_DIR, filename)));
+    data = await fs.readFile(path.join(LANES_DIR, filename));
   } catch {
+    onFailure?.('unreadable');
     return null;
   }
+
+  try {
+    const lane = parseSavedLane(data);
+    if (lane) return lane;
+  } catch {
+    // Bad UTF-8 and malformed JSON are invalid, just like rejected metadata.
+  }
+  onFailure?.('invalid');
+  return null;
 }
 
 export async function loadLane(id: string): Promise<PersistedLane | null> {
@@ -137,24 +153,30 @@ export async function loadLane(id: string): Promise<PersistedLane | null> {
 }
 
 /** Read-only inventory. Missing storage is empty; other directory errors are not. */
-export async function scanSavedLanes(): Promise<{ lanes: PersistedLane[]; skipped: number }> {
+export async function scanSavedLanes(): Promise<{
+  lanes: PersistedLane[];
+  skipped: number;
+  skipReasons: Record<LaneReadFailure | 'duplicate', number>;
+}> {
+  const skipReasons = { duplicate: 0, invalid: 0, unreadable: 0 };
   let files: string[];
   try {
     files = await fs.readdir(LANES_DIR);
   } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return { lanes: [], skipped: 0 };
+    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return { lanes: [], skipped: 0, skipReasons };
     throw err;
   }
   const lanes: PersistedLane[] = [];
   // restoreAll keeps the first valid save per ID in sorted filename order.
   // A copy must not add another lane (or its usage) to the restore plan.
   const seen = new Set<string>();
-  let skipped = 0;
+  const countReadFailure = (reason: LaneReadFailure) => { skipReasons[reason]++; };
   for (const f of files.sort()) {
     if (!f.endsWith('.json')) continue;
-    const lane = await readLaneFile(f);
-    if (!lane || seen.has(lane.config.id)) {
-      skipped++;
+    const lane = await readLaneFile(f, countReadFailure);
+    if (!lane) continue;
+    if (seen.has(lane.config.id)) {
+      skipReasons.duplicate++;
       continue;
     }
     // Intentionally stopped copies aren't unreadable or duplicate warnings.
@@ -162,7 +184,8 @@ export async function scanSavedLanes(): Promise<{ lanes: PersistedLane[]; skippe
     seen.add(lane.config.id);
     lanes.push(lane);
   }
-  return { lanes, skipped };
+  const { duplicate, invalid, unreadable } = skipReasons;
+  return { lanes, skipped: duplicate + invalid + unreadable, skipReasons };
 }
 
 export async function listSavedLanes(): Promise<PersistedLane[]> {

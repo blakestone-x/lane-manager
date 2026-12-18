@@ -48,6 +48,7 @@ async function main() {
     .option('--check-template <name>', 'check a template and its directory without starting any lanes')
     .option('--list', 'list saved lanes and exit')
     .option('--summary', 'output only saved restore counts (requires --list --json)')
+    .option('--explain-skips', 'explain skipped save counts on stderr (requires --list --summary --json)')
     .addOption(new Option('--restore-mode <mode>', 'filter the saved restore plan (requires --list)')
       .choices(['resume', 'fresh']))
     // Use Commander's optional-value parsing to leave following flags alone,
@@ -69,6 +70,7 @@ async function main() {
   }
   const opts = program.opts();
 
+  if (opts.explainSkips && !opts.summary) program.error('--explain-skips requires --list --summary --json');
   if (opts.summary) {
     if (!opts.list || !opts.json) program.error('--summary requires --list --json');
     if (opts.restoreMode || opts.find !== undefined || opts.recent !== undefined ||
@@ -76,13 +78,20 @@ async function main() {
       program.error('--summary cannot be combined with filters, per-lane options or --check-template');
     }
     try {
-      const { lanes, skipped } = await scanSavedLanes();
+      const { lanes, skipped, skipReasons } = await scanSavedLanes();
       const resume = lanes.reduce((count, lane) => count + (restoreMode(lane) === 'resume' ? 1 : 0), 0);
       // Opt-in portable report: do not serialize any lane fields.
       console.log(JSON.stringify({
         schemaVersion: 1, source: 'lane-manager', kind: 'saved-lane-summary',
         total: lanes.length, fresh: lanes.length - resume, resume, skipped,
       }));
+      if (opts.explainSkips && skipped > 0) {
+        const { duplicate, invalid, unreadable } = skipReasons;
+        console.error(`Skipped files: ${duplicate} duplicate, ${invalid} invalid, ${unreadable} unreadable.`);
+        if (duplicate) console.error('Duplicates: the first valid save per lane ID stays in the plan.');
+        if (invalid) console.error('Invalid saves: check UTF-8, JSON, and saved lane metadata.');
+        if (unreadable) console.error('Unreadable saves: check file access or whether saves moved.');
+      }
     } catch {
       // An inventory-wide failure isn't an empty vault. Don't print local paths.
       program.error('Could not read saved lanes.');
