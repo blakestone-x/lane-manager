@@ -17,6 +17,10 @@ interface LaneDeps {
   claudeExecutable?: string;
 }
 
+type DispatchOutcome = 'sent' | 'failed';
+export type SendOutcome = DispatchOutcome | 'queued';
+type PendingInput = { text: string; outcome?: DispatchOutcome };
+
 export class Lane extends EventEmitter {
   public readonly id: string;
   public name: string;
@@ -36,7 +40,7 @@ export class Lane extends EventEmitter {
 
   private deps: LaneDeps;
   private session: ClaudeSession | null = null;
-  private pendingInputs: string[] = [];
+  private pendingInputs: PendingInput[] = [];
   private resumeOnStart = false;
   private sessionEstablished = false;
   private paused = false;
@@ -220,33 +224,34 @@ export class Lane extends EventEmitter {
     }
   }
 
-  send(userInput: string): void {
-    if (this.status === 'killed') {
-      return;
-    }
+  send(userInput: string): SendOutcome {
+    if (this.status === 'killed') return 'failed';
     this.addMessage({ role: 'user', content: userInput, timestamp: Date.now() });
 
     if (!this.session) {
-      this.pendingInputs.push(userInput);
+      const pending: PendingInput = { text: userInput };
+      this.pendingInputs.push(pending);
       this.start();
-      return;
+      // Readiness may fire inside start() and drain this input immediately.
+      return pending.outcome ?? 'queued';
     }
 
-    if (!this.session.isReady()) {
-      this.pendingInputs.push(userInput);
-      return;
+    if (!this.session.isReady() || this.session.isRunning() || this.paused) {
+      this.pendingInputs.push({ text: userInput });
+      return 'queued';
     }
 
-    if (this.session.isRunning() || this.paused) {
-      this.pendingInputs.push(userInput);
-      return;
-    }
+    return this.dispatch(this.session, userInput);
+  }
 
+  private dispatch(session: ClaudeSession, input: string): DispatchOutcome {
     try {
-      this.session.sendUserMessage(userInput);
+      session.sendUserMessage(input);
       this.setStatus('running');
-    } catch (err: any) {
-      this.setStatus('error', err.message);
+      return 'sent';
+    } catch (error) {
+      this.setStatus('error', error instanceof Error ? error.message : String(error));
+      return 'failed';
     }
   }
 
@@ -254,13 +259,8 @@ export class Lane extends EventEmitter {
     if (this.paused) return;
     if (!this.session || !this.session.isReady() || this.session.isRunning()) return;
     const next = this.pendingInputs.shift();
-    if (!next) return;
-    try {
-      this.session.sendUserMessage(next);
-      this.setStatus('running');
-    } catch (err: any) {
-      this.setStatus('error', err.message);
-    }
+    if (!next?.text) return;
+    next.outcome = this.dispatch(this.session, next.text);
   }
 
   pause(): void {

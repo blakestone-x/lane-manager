@@ -325,6 +325,11 @@ wire up a new /api/health route and return {ok:true,ts}
 read the middleware docs and summarize how request logging works
 ```
 
+For `/send`, **Sent** means the lane's session accepted the input, not that
+the agent replied or finished. **Queued** means Lane Manager kept the message
+in memory until the open lane can accept it. A session rejection is reported
+as a failed send. Queuing is not durable across lane or app shutdown.
+
 Both `/send` and `/bridge` preserve spacing inside the message. For example,
 `/send docs Compare "a  b" with "a b"` keeps the two strings distinct.
 

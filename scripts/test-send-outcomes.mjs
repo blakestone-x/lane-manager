@@ -1,0 +1,98 @@
+// Drive the built TUI with synthetic input streams. The session never starts an SDK worker.
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
+import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+
+test('/send distinguishes local queueing, accepted sends and session rejection', async t => {
+  const home = mkdtempSync(join(tmpdir(), 'lm-send-outcomes-'));
+  const preload = join(home, 'offline-terminal.mjs');
+  const trace = join(home, 'sent.txt');
+  const cli = fileURLToPath(new URL('../dist/index.js', import.meta.url));
+  const sessionModule = new URL('../dist/claude-session.js', import.meta.url).href;
+  const dir = join(home, '.lane-manager', 'lanes');
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(dir, 'docs.json'), JSON.stringify({
+    config: { id: 'd', name: 'docs', cwd: home },
+  }));
+  writeFileSync(preload, `
+    import { appendFileSync } from 'node:fs';
+    import { ClaudeSession } from ${JSON.stringify(sessionModule)};
+    ClaudeSession.prototype.start = function () { this.emit('event', { type: 'ready' }); };
+    ClaudeSession.prototype.isReady = () => true;
+    ClaudeSession.prototype.isRunning = () => false;
+    ClaudeSession.prototype.shutdown = () => {};
+    ClaudeSession.prototype.sendUserMessage = function (message) {
+      if (message === 'reject fixture') throw new Error('offline session rejected');
+      appendFileSync(${JSON.stringify(trace)}, message + '\\n');
+      if (message === 'stop fixture') {
+        setTimeout(() => this.emit('event', { type: 'exit', code: 1, signal: null }), 0);
+      }
+    };
+    process.stdin.isTTY = true;
+    process.stdin.setRawMode = enabled => {
+      if (enabled) process.stdout.write('fixture-raw-ready\\n');
+      return process.stdin;
+    };
+    process.stdin.ref ??= () => process.stdin;
+    process.stdin.unref ??= () => process.stdin;
+  `);
+  const child = spawn(process.execPath, ['--import', preload, cli], {
+    cwd: home, env: { HOME: home, USERPROFILE: home, TERM: 'xterm' }, stdio: 'pipe',
+  });
+  const closed = once(child, 'close');
+  t.after(async () => {
+    if (child.exitCode === null && child.signalCode === null) child.kill('SIGKILL');
+    await closed;
+    rmSync(home, { recursive: true, force: true });
+  });
+  let output = '', stderr = '';
+  child.stdout.on('data', chunk => { output += chunk; });
+  child.stderr.on('data', chunk => { stderr += chunk; });
+  async function seen(value, from = 0) {
+    for (let i = 0; i < 100 && !output.slice(from).includes(value); i++) {
+      if (child.exitCode !== null) break;
+      await delay(20);
+    }
+    assert.ok(output.slice(from).includes(value), JSON.stringify({ value, output: output.slice(from), stderr }));
+  }
+  async function command(text, result) {
+    let from = output.length;
+    child.stdin.write('/');
+    await seen('ESC cancel', from);
+    from = output.length;
+    child.stdin.write(text);
+    await seen('cmd › /' + text, from);
+    from = output.length;
+    child.stdin.write('\r');
+    if (result) await seen(result, from);
+    return from;
+  }
+
+  await seen('fixture-raw-ready');
+  await command('pause docs', 'Paused docs');
+  let from = await command('send docs queued fixture', 'Queued for docs');
+  assert.ok(!output.slice(from).includes('Sent to docs'));
+  assert.equal(existsSync(trace), false, 'A paused lane dispatched before resume');
+  await command('resume docs', 'Resumed docs');
+  assert.equal(readFileSync(trace, 'utf8'), 'queued fixture\n');
+  await command('send --id d accepted fixture', 'Sent to d');
+  from = await command('send docs reject fixture', 'Could not send to docs');
+  assert.ok(!output.slice(from).includes('Sent to docs'));
+  assert.equal(readFileSync(trace, 'utf8'), 'queued fixture\naccepted fixture\n');
+  from = await command('send docs stop fixture', 'Sent to docs');
+  await seen('error:1', from);
+  await command('send docs reject fixture', 'Could not send to docs');
+  assert.equal(readFileSync(trace, 'utf8'), 'queued fixture\naccepted fixture\nstop fixture\n');
+  await command('kill docs', 'Killed docs');
+  from = await command('send docs stopped fixture', 'Lane not found: docs');
+  assert.ok(!output.slice(from).includes('Queued for docs'));
+  assert.equal(readFileSync(trace, 'utf8'), 'queued fixture\naccepted fixture\nstop fixture\n');
+  await command('quit');
+  assert.deepEqual(await Promise.race([closed, delay(2500, null, { ref: false })]), [0, null], stderr);
+});

@@ -1,6 +1,6 @@
 import { EventEmitter } from 'events';
 import { v4 as uuidv4 } from 'uuid';
-import { Lane } from './lane.js';
+import { Lane, type SendOutcome } from './lane.js';
 import { LaneConfig, LaneEvent, LaneState, LaneTokenUsage, PersistedLane } from './types.js';
 import { saveLane, loadLane, listSavedLanes, deleteSavedLane } from './config.js';
 import { expandHome, loadTemplates, selectTemplate, templatesPath } from './templates.js';
@@ -221,10 +221,10 @@ export class LaneManager extends EventEmitter {
     lane.send(input);
   }
 
-  sendTo(idOrName: string, input: string): void {
+  sendTo(idOrName: string, input: string): SendOutcome {
     const lane = this.findLane(idOrName);
     if (!lane) throw new Error(`Lane not found: ${idOrName}`);
-    lane.send(input);
+    return lane.send(input);
   }
 
   shutdownAll(): void {
