@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -15,6 +15,8 @@ test('terminal reports send outcomes, retries restarts, and retains rejected pan
   const trace = join(home, 'sent.txt');
   const rejected = join(home, 'rejected.txt');
   const closeSignal = join(home, 'allow-offline-exit');
+  const turnSignal = join(home, 'finish-offline-turn');
+  const interrupts = join(home, 'interrupts.txt');
   const cli = fileURLToPath(new URL('../dist/index.js', import.meta.url));
   const sessionModule = new URL('../dist/claude-session.js', import.meta.url).href;
   const dir = join(home, '.lane-manager', 'lanes');
@@ -23,7 +25,7 @@ test('terminal reports send outcomes, retries restarts, and retains rejected pan
     config: { id: 'd', name: 'docs', cwd: home },
   }));
   writeFileSync(preload, `
-    import { appendFileSync, existsSync } from 'node:fs';
+    import { appendFileSync, existsSync, readFileSync, unlinkSync } from 'node:fs';
     import { ClaudeSession } from ${JSON.stringify(sessionModule)};
     let rejectNextStart = false;
     let paneAttempts = 0;
@@ -38,6 +40,7 @@ test('terminal reports send outcomes, retries restarts, and retains rejected pan
     ClaudeSession.prototype.isReady = function () { return this.fixtureStarted === true; };
     ClaudeSession.prototype.isRunning = function () { return this.fixtureBusy === true; };
     ClaudeSession.prototype.shutdown = () => {};
+    ClaudeSession.prototype.interrupt = () => appendFileSync(${JSON.stringify(interrupts)}, 'interrupt\\n');
     ClaudeSession.prototype.sendUserMessage = function (message) {
       if (message === 'reject FIFO fixture') {
         appendFileSync(${JSON.stringify(rejected)}, 'rejected\\n');
@@ -56,6 +59,18 @@ test('terminal reports send outcomes, retries restarts, and retains rejected pan
             input: 0, output: 0, cacheRead: 0, cacheWrite: 0, costUsd: 0,
           } });
         }, 120);
+      }
+      if (message === 'controlled turn fixture') {
+        this.fixtureBusy = true;
+        const finishTurn = setInterval(() => {
+          if (!existsSync(${JSON.stringify(turnSignal)})) return;
+          const result = readFileSync(${JSON.stringify(turnSignal)}, 'utf8');
+          unlinkSync(${JSON.stringify(turnSignal)});
+          clearInterval(finishTurn);
+          this.fixtureBusy = false;
+          this.emit('event', { type: 'turn_complete', error: result === 'error' ? 'error_during_execution' : undefined,
+            usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, costUsd: 0 } });
+        }, 10);
       }
       if (message === 'hold before admission fixture') {
         this.fixtureBusy = true;
@@ -178,10 +193,42 @@ test('terminal reports send outcomes, retries restarts, and retains rejected pan
   assert.doesNotMatch(failureNotice, /synthetic internal launch detail/);
   await command('send docs post-recovery fixture', 'Sent to docs');
   assert.equal(readFileSync(trace, 'utf8'), resumedTrace + 'post-recovery fixture\n');
+  let expectedTrace = resumedTrace + 'post-recovery fixture\n';
+  await command('send docs controlled turn fixture', 'Sent to docs');
+  expectedTrace += 'controlled turn fixture\n';
+  await command('pause docs', 'Paused docs');
+  from = await command('resume docs', 'Resumed docs');
+  await seen('running:1', from);
+  await command('send docs after controlled turn', 'Queued for docs');
+  assert.equal(readFileSync(trace, 'utf8'), expectedTrace);
+  writeFileSync(turnSignal + '.tmp', 'ok');
+  renameSync(turnSignal + '.tmp', turnSignal);
+  expectedTrace += 'after controlled turn\n';
+  for (let i = 0; i < 100 && readFileSync(trace, 'utf8') !== expectedTrace; i++) await delay(20);
+  assert.equal(readFileSync(trace, 'utf8'), expectedTrace);
+
+  await command('send docs controlled turn fixture', 'Sent to docs');
+  expectedTrace += 'controlled turn fixture\n';
+  await command('pause docs', 'Paused docs');
+  from = output.length;
+  writeFileSync(turnSignal + '.tmp', 'error');
+  renameSync(turnSignal + '.tmp', turnSignal);
+  await seen('Turn ended: error_during_execution', from);
+  await seen('paused:1', from);
+  from = await command('resume docs', 'Resumed docs');
+  await seen('idle:1', from);
+  assert.equal(readFileSync(interrupts, 'utf8'), 'interrupt\ninterrupt\n');
+
+  await command('send docs controlled turn fixture', 'Sent to docs');
+  expectedTrace += 'controlled turn fixture\n';
+  from = output.length;
+  writeFileSync(turnSignal + '.tmp', 'error');
+  renameSync(turnSignal + '.tmp', turnSignal);
+  await seen('error:1', from); // Unpaused failures still surface as errors.
   await command('kill docs', 'Killed docs');
   from = await command('send docs stopped fixture', 'Lane not found: docs');
   assert.ok(!output.slice(from).includes('Queued for docs'));
-  assert.equal(readFileSync(trace, 'utf8'), resumedTrace + 'post-recovery fixture\n');
+  assert.equal(readFileSync(trace, 'utf8'), expectedTrace);
   await command('quit');
   assert.deepEqual(await Promise.race([closed, delay(2500, null, { ref: false })]), [0, null], stderr);
 });

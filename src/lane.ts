@@ -187,7 +187,8 @@ export class Lane extends EventEmitter {
         this.tokens.costUsd += e.usage.costUsd;
         this.emitEvent({ type: 'tokens', laneId: this.id, tokens: { ...this.tokens } });
         if (e.error) {
-          this.setStatus('error', `Turn ended with ${e.error}`);
+          // The turn failed, but the operator's pause still holds the queue.
+          this.setStatus(this.paused ? 'paused' : 'error', `Turn ended with ${e.error}`);
           this.addMessage({
             role: 'system',
             content: `Turn ended: ${e.error}`,
@@ -302,7 +303,12 @@ export class Lane extends EventEmitter {
       this.restart();
       return;
     }
-    if (this.status === 'paused') this.setStatus('idle');
+    if (this.status === 'paused') {
+      // Interrupt completion is asynchronous. Resuming can reopen the queue
+      // before the old turn has finished.
+      const status = !this.session.isReady() ? 'starting' : this.session.isRunning() ? 'running' : 'idle';
+      this.setStatus(status);
+    }
     this.flushPending();
   }
 

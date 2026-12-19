@@ -261,6 +261,10 @@ When `/resume` needs to restart an exited session but cannot start it,
 the lane stays open in error. Fix the launch problem and retry `/resume`
 on the same lane.
 
+A resumed lane can still show **running** until its interrupted turn
+finishes. If a turn reports an error while the lane is paused, the pane
+keeps the turn diagnostic, but the queue remains paused until you resume.
+
 Run `npm run build && node --test scripts/test-focus.mjs` after installing dependencies.
 Verified on Linux with lane startup, pause and resume stubbed out. This checks
 command routing, not Windows input or live agent behavior. [CI built the fix on Node 20 and 22](https://github.com/blakestone-x/lane-manager/actions/runs/49110863410)
