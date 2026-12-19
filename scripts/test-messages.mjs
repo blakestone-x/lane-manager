@@ -11,7 +11,7 @@ for (const [prefix, method, names] of [
     const calls = [];
     const manager = {
       listLanes: () => names.map(name => ({ id: name, name })),
-      [method](...args) { calls.push(args); return method === 'sendTo' ? 'sent' : true; },
+      [method](...args) { calls.push(args); return 'sent'; },
     };
     const body = 'Compare "a  b" with "a b"\n\n    left\tright';
     assert.equal((await handleCommand(prefix + '   ' + body, manager)).ok, true);
@@ -35,7 +35,7 @@ test('ambiguous message endpoints never route, even when a name matches another 
       { id: 'c', name: 'a' }, { id: 'd', name: 'docs' },
     ],
     sendTo(...args) { calls.push(args); return 'sent'; },
-    bridge(...args) { calls.push(args); return true; },
+    bridge(...args) { calls.push(args); return 'sent'; },
   };
   for (const command of [
     '/send review hello', '/send a hello', '/bridge review docs hello',
@@ -58,7 +58,7 @@ test('explicit message IDs require complete arguments and never fall back to nam
   const manager = {
     listLanes: () => [{ id: 'a', name: 'api' }, { id: 'd', name: 'docs' }],
     sendTo(...args) { calls.push(args); return 'sent'; },
-    bridge(...args) { calls.push(args); return true; },
+    bridge(...args) { calls.push(args); return 'sent'; },
   };
   for (const command of [
     '/send --id a', '/bridge --ids a d   ', '/send --id api hello',

@@ -322,14 +322,14 @@ export class Lane extends EventEmitter {
     this.removeAllListeners();
   }
 
-  injectContext(fromLane: string, message: string): void {
+  injectContext(fromLane: string, message: string): SendOutcome {
     const content = `(Context bridge from lane "${fromLane}"): ${message}`;
     this.addMessage({
       role: 'system',
-      content: `[Bridged from "${fromLane}"] ${message}`,
+      content: `[Bridge input from "${fromLane}"] ${message}`,
       timestamp: Date.now(),
     });
-    this.send(content);
+    return this.send(content);
   }
 
   private setStatus(status: LaneStatus, error?: string): void {

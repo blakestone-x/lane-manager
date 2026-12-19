@@ -201,9 +201,15 @@ function cmdMessage(command: 'send' | 'bridge', input: string, manager: LaneMana
     ids.push(matches[0].id);
   }
   if (bridge) {
-    return manager.bridge(ids[0], ids[1], message)
-      ? { ok: true, message: `Bridged ${targets[0]} → ${targets[1]}` }
-      : { ok: false, message: 'Bridge failed — check lane names' };
+    const failure = { ok: false, message: `Could not bridge to ${targets[1]}. Check the lane before retrying.` };
+    try {
+      const outcome = manager.bridge(ids[0], ids[1], message);
+      if (outcome === 'sent') return { ok: true, message: `Bridged ${targets[0]} → ${targets[1]}` };
+      if (outcome === 'queued') return { ok: true, message: `Queued bridge for ${targets[1]}` };
+      return failure;
+    } catch {
+      return failure;
+    }
   }
   try {
     const outcome = manager.sendTo(ids[0], message);

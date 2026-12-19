@@ -360,6 +360,10 @@ Queuing is not durable across lane or app shutdown.
 When a message typed in a pane cannot be sent, the pane keeps the draft
 and shows a notice so you can check the lane before retrying.
 
+For `/bridge`, **Bridged** means the receiving session accepted the input,
+while **Queued bridge** means it is waiting in that lane's memory queue.
+Neither proves the receiving agent read it, replied, or finished work.
+
 Both `/send` and `/bridge` preserve spacing inside the message. For example,
 `/send docs Compare "a  b" with "a b"` keeps the two strings distinct.
 

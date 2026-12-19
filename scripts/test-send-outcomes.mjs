@@ -9,7 +9,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-test('terminal reports send outcomes, retries restarts, and retains rejected pane drafts', async t => {
+test('terminal reports send and bridge outcomes, retries restarts, and retains rejected drafts', async t => {
   const home = mkdtempSync(join(tmpdir(), 'lm-send-outcomes-'));
   const preload = join(home, 'offline-terminal.mjs');
   const trace = join(home, 'sent.txt');
@@ -42,6 +42,13 @@ test('terminal reports send outcomes, retries restarts, and retains rejected pan
     ClaudeSession.prototype.shutdown = () => {};
     ClaudeSession.prototype.interrupt = () => appendFileSync(${JSON.stringify(interrupts)}, 'interrupt\\n');
     ClaudeSession.prototype.sendUserMessage = function (message) {
+      if (message.endsWith('reject bridge fixture')) {
+        appendFileSync(${JSON.stringify(rejected)}, 'bridge rejected\\n');
+        throw new Error('synthetic bridge detail');
+      }
+      if (message.startsWith('(Context bridge') && this.options.cwd !== ${JSON.stringify(home)}) {
+        throw new Error('bridge routed to the wrong fixture');
+      }
       if (message === 'reject FIFO fixture') {
         appendFileSync(${JSON.stringify(rejected)}, 'rejected\\n');
         throw new Error('offline queue rejection');
@@ -225,6 +232,26 @@ test('terminal reports send outcomes, retries restarts, and retains rejected pan
   writeFileSync(turnSignal + '.tmp', 'error');
   renameSync(turnSignal + '.tmp', turnSignal);
   await seen('error:1', from); // Unpaused failures still surface as errors.
+  mkdirSync(join(home, 'source-project'));
+  await command('new source source-project', 'Created lane "source"');
+  await command('pause docs', 'Paused docs');
+  from = await command('bridge source docs queued bridge fixture', ['Queued bridge for docs', 'Bridged source']);
+  assert.equal(readFileSync(trace, 'utf8'), expectedTrace);
+  assert.match(output.slice(from), /Queued bridge for docs/);
+  assert.doesNotMatch(output.slice(from), /Bridged source/);
+  await command('resume docs', 'Resumed docs');
+  expectedTrace += '(Context bridge from lane "source"): queued bridge fixture\n';
+  assert.equal(readFileSync(trace, 'utf8'), expectedTrace);
+
+  await command('bridge source docs accepted bridge fixture', 'Bridged source');
+  expectedTrace += '(Context bridge from lane "source"): accepted bridge fixture\n';
+  assert.equal(readFileSync(trace, 'utf8'), expectedTrace);
+  from = await command('bridge source docs reject bridge fixture', 'Could not bridge to docs');
+  assert.equal(readFileSync(trace, 'utf8'), expectedTrace);
+  assert.doesNotMatch(output.slice(from) + stderr, /synthetic bridge detail/);
+  await command('resume docs', 'Resumed docs');
+  assert.equal(readFileSync(rejected, 'utf8'), 'rejected\nbridge rejected\n');
+  assert.equal(readFileSync(trace, 'utf8'), expectedTrace);
   await command('kill docs', 'Killed docs');
   from = await command('send docs stopped fixture', 'Lane not found: docs');
   assert.ok(!output.slice(from).includes('Queued for docs'));

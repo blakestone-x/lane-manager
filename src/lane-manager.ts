@@ -217,12 +217,11 @@ export class LaneManager extends EventEmitter {
     return total;
   }
 
-  bridge(fromName: string, toName: string, message: string): boolean {
+  bridge(fromName: string, toName: string, message: string): SendOutcome {
     const from = this.findLane(fromName);
     const to = this.findLane(toName);
-    if (!from || !to) return false;
-    to.injectContext(from.name, message);
-    return true;
+    if (!from || !to) return 'failed';
+    return to.injectContext(from.name, message);
   }
 
   sendToActive(input: string): void {
