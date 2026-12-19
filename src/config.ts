@@ -102,8 +102,8 @@ function parseSavedLane(data: Buffer): PersistedLane | null {
   const text = new TextDecoder('utf-8', { fatal: true }).decode(data);
   const lane = JSON.parse(text) as PersistedLane | null;
   const config = lane?.config;
-  if (!lane || typeof config?.id !== 'string' || typeof config.name !== 'string' ||
-      typeof config.cwd !== 'string') return null;
+  if (!lane || typeof config?.id !== 'string' || !config.id.trim() ||
+      typeof config.name !== 'string' || typeof config.cwd !== 'string') return null;
   // Both fresh and resumed lanes pass these options directly to the SDK.
   // Reject the copy rather than silently dropping its instructions or model.
   if ((config.model !== undefined && typeof config.model !== 'string') ||

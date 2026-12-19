@@ -50,6 +50,33 @@ test('valid lanes survive broken neighbors; JSON includes only inventory metadat
   ], skipped: 2 });
 });
 
+test('blank embedded lane IDs are invalid, not part of the saved restore plan', t => {
+  const { dir, run } = fixture(t);
+  mkdirSync(dir, { recursive: true });
+  const names = ['empty', 'whitespace', 'healthy'];
+  const fixtures = ['', '  \t', 'valid-id'].map((id, index) => JSON.stringify({
+    config: { id, name: names[index], cwd: '/fixture', sessionId: 'private-fixture-session' },
+    sessionEstablished: true,
+  }));
+  const files = names.map(name => join(dir, name + '.json'));
+  files.forEach((file, index) => writeFileSync(file, fixtures[index]));
+
+  const detailed = run('--list', '--details', '--json');
+  assert.equal(detailed.status, 0, detailed.stderr);
+  assert.deepEqual(JSON.parse(detailed.stdout), {
+    lanes: [{ id: 'valid-id', name: 'healthy', cwd: '/fixture', lastActivity: null, restore: 'resume' }],
+    skipped: 2,
+  });
+  const summary = run('--list', '--summary', '--json', '--explain-skips');
+  assert.equal(summary.status, 0, summary.stderr);
+  assert.deepEqual(JSON.parse(summary.stdout), {
+    schemaVersion: 1, source: 'lane-manager', kind: 'saved-lane-summary', total: 1, fresh: 0, resume: 1, skipped: 2,
+  });
+  assert.match(summary.stderr, /0 duplicate, 2 invalid, 0 unreadable/);
+  assert.doesNotMatch(summary.stdout + summary.stderr, /healthy|fixture|empty|whitespace|valid-id/);
+  assert.deepEqual(files.map(file => readFileSync(file, 'utf8')), fixtures);
+});
+
 test('JSON alone fails instead of opening the interactive UI', t => {
   const { dir, run } = fixture(t);
   const result = run('--json');

@@ -72,8 +72,8 @@ still exists. For each lane ID, list and restore prefer the valid autosave
 named exactly `<lane-id>.json` with that same ID inside it. If that file is
 missing or invalid, they use the first valid copy in filename order. They
 do not guess which backup is newest. Copies with the same ID count toward
-`skipped`, as do unreadable files, missing basic metadata and malformed
-message logs.
+`skipped`, as do unreadable files, missing basic metadata (including a
+blank lane ID) and malformed message logs.
 Saved `model` and `systemPrompt` values are optional. If either is present
 but not a string, restore skips that copy rather than dropping the setting.
 A save that would resume with a non-string or whitespace-only session ID is
