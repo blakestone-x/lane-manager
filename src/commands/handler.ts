@@ -5,6 +5,7 @@ import type { LaneState } from '../types.js';
 export interface CommandResult {
   ok: boolean;
   message: string;
+  exit?: true;
 }
 
 export async function handleCommand(
@@ -17,6 +18,9 @@ export async function handleCommand(
   const args = rawArgs.filter((s) => s.length > 0);
 
   switch (cmd) {
+    case 'quit':
+    case 'exit':
+      return cmdQuit(cmd, args, manager);
     case 'new':
       // Keep quotes until we know a token is a value, not an option.
       // Backslashes in Windows paths are literal, not shell escapes.
@@ -49,6 +53,23 @@ export async function handleCommand(
     default:
       return { ok: false, message: `Unknown command: /${cmd}. Try /help.` };
   }
+}
+
+function cmdQuit(command: 'quit' | 'exit', args: string[], manager: LaneManager): CommandResult {
+  if (args.length > 1 || (args.length === 1 && args[0] !== '--discard')) {
+    return { ok: false, message: `Usage: /${command} [--discard]` };
+  }
+  if (args.length === 0) {
+    const count = manager.getQueuedInputCount();
+    if (count > 0) {
+      return {
+        ok: false,
+        message: `${count} ${count === 1 ? 'input' : 'inputs'} still queued. Resume affected lanes or wait.\n` +
+          `Use /${command} --discard to quit without sending them.`,
+      };
+    }
+  }
+  return { ok: true, message: '', exit: true };
 }
 
 function cmdNew(args: string[], manager: LaneManager): CommandResult {
@@ -295,7 +316,7 @@ Commands:
   /templates                       List lane templates (~/.lane-manager/templates.json)
   /restore                         Restore all saved lanes
   /help                            Show this help
-  /quit (or /exit)                 Shut down all lanes and exit
+  /quit [--discard] (or /exit)     Exit; require --discard if inputs are still queued
 
 Lanes run with Claude Code's normal permission rules. --bypass starts a lane
 with --dangerously-skip-permissions semantics: no permission checks at all.

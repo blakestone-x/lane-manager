@@ -251,6 +251,12 @@ export class LaneManager extends EventEmitter {
     return lane.send(input);
   }
 
+  getQueuedInputCount(): number {
+    let count = 0;
+    for (const lane of this.lanes.values()) count += lane.getQueuedInputCount();
+    return count;
+  }
+
   shutdownAll(): void {
     for (const lane of this.lanes.values()) {
       lane.kill();

@@ -210,7 +210,7 @@ absolute path for future restores.
 | `/templates` | List your lane templates |
 | `/restore` | Restore all saved lanes |
 | `/help` | Show help |
-| `/quit` or `/exit` | Shut down all lanes and exit |
+| `/quit [--discard]` or `/exit [--discard]` | Shut down all lanes and exit; require `--discard` if inputs are still queued |
 
 In the command bar, put double quotes around a working directory with spaces:
 `/new docs "~/My Projects/docs"` or `/new docs "C:\Work Files\Docs" --model sonnet`.
@@ -362,7 +362,11 @@ in memory until the open lane can accept it. New inputs wait behind older
 inputs still in that lane's queue. An immediate rejection is reported as a
 failed send; a rejected queued input is not retried automatically. If a send
 cannot restart an exited session, that send is not queued for a future retry.
-Queuing is not durable across lane or app shutdown.
+Queuing is not durable across lane or app shutdown. If inputs are still in
+Lane Manager's queue, `/quit` and `/exit` show a count and keep the app open.
+Resume or wait for the queue to drain, or explicitly use `--discard`. This
+only checks undispatched inputs, not running turns or unsent pane drafts.
+Ctrl+C and system signals still exit without this check.
 When a message typed in a pane cannot be sent, the pane keeps the draft
 and shows a notice so you can check the lane before retrying.
 

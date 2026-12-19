@@ -226,6 +226,10 @@ export class Lane extends EventEmitter {
     }
   }
 
+  getQueuedInputCount(): number {
+    return this.pendingInputs.length;
+  }
+
   send(userInput: string): SendOutcome {
     if (this.status === 'killed') return 'failed';
     this.addMessage({ role: 'user', content: userInput, timestamp: Date.now() });

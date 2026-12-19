@@ -162,12 +162,11 @@ export function App({ manager, initialNotice }: AppProps) {
   };
 
   const runCommand = async (value: string) => {
-    const trimmed = value.trim();
-    if (trimmed === '/quit' || trimmed === '/exit') {
+    const result = await handleCommand(value.trim(), manager);
+    if (result?.exit) {
       exit();
       return;
     }
-    const result = await handleCommand(trimmed, manager);
     if (result) {
       failedSendLane.current = null;
       setNotice(result.message);

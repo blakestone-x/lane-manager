@@ -10,7 +10,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-for (const [action, exitCode] of [['SIGTERM', 143], ['SIGINT', 130], ['Ctrl+C', 0], ['/quit', 0]]) {
+for (const [action, exitCode] of [['SIGTERM', 143], ['SIGINT', 130], ['Ctrl+C', 0], ['/quit', 0], ['/exit --discard', 0]]) {
   const skip = process.platform === 'win32' && action.startsWith('SIG');
   test(`${action} exits the interactive CLI and restores terminal input mode`, { skip }, async t => {
     const home = mkdtempSync(join(tmpdir(), 'lm-signal-'));
@@ -55,13 +55,29 @@ for (const [action, exitCode] of [['SIGTERM', 143], ['SIGINT', 130], ['Ctrl+C', 
     } else if (action === 'Ctrl+C') {
       child.stdin.write('\x03');
     } else {
-      child.stdin.write('/');
-      for (let i = 0; i < 100 && !output.includes('ESC cancel'); i++) await delay(20);
-      assert.match(output, /ESC cancel/, stderr);
-      child.stdin.write('quit');
-      for (let i = 0; i < 100 && !/cmd › \/quit/.test(output); i++) await delay(20);
-      assert.match(output, /cmd › \/quit/, stderr);
-      child.stdin.write('\r');
+      async function seen(marker, from) {
+        for (let i = 0; i < 100 && !output.slice(from).includes(marker); i++) await delay(20);
+        assert.ok(output.slice(from).includes(marker), output.slice(from).slice(-1200) + stderr);
+      }
+      async function command(text, result) {
+        let from = output.length;
+        child.stdin.write('/');
+        await seen('ESC cancel', from);
+        from = output.length;
+        child.stdin.write(text.slice(1));
+        await seen('cmd › ' + text, from);
+        from = output.length;
+        child.stdin.write('\r');
+        if (result) await seen(result, from);
+      }
+      if (action.endsWith('--discard')) {
+        await command('/send fictional synthetic pending input', 'Queued for fictional');
+        await command('/quit', '1 input still queued');
+        await command('/exit', '1 input still queued');
+        await command('/exit --discrad', 'Usage: /exit [--discard]');
+        assert.equal(child.exitCode, null);
+      }
+      await command(action);
     }
     const result = await Promise.race([closed, delay(2500, null, { ref: false })]);
     assert.deepEqual(result, [exitCode, null], `${action} failed to shut down the CLI: ${stderr}`);
