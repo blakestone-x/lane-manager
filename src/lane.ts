@@ -269,10 +269,25 @@ export class Lane extends EventEmitter {
     this.setStatus('paused');
   }
 
+  private restart(): void {
+    try {
+      this.start();
+    } catch (error) {
+      // start() may have installed a session before throwing. Release only
+      // that failed restart, so the operator can retry the existing lane.
+      const failed = this.session;
+      this.session = null;
+      failed?.removeAllListeners('event');
+      failed?.shutdown();
+      this.setStatus('error', 'Could not restart the session');
+      throw error;
+    }
+  }
+
   resume(): void {
     this.paused = false;
     if (!this.session) {
-      this.start();
+      this.restart();
       return;
     }
     if (this.status === 'paused') this.setStatus('idle');

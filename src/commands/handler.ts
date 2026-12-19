@@ -161,8 +161,15 @@ function cmdPauseResume(command: 'pause' | 'resume', args: string[], manager: La
     id = matches[0].id;
   }
 
-  const ok = command === 'pause' ? manager.pauseLane(id) : manager.resumeLane(id);
-  if (!ok) return missing;
+  if (command === 'pause') {
+    if (!manager.pauseLane(id)) return missing;
+  } else {
+    try {
+      if (!manager.resumeLane(id)) return missing;
+    } catch {
+      return { ok: false, message: 'Could not resume the lane. Check the launch setup and retry /resume.' };
+    }
+  }
   const action = command === 'pause' ? 'Paused' : 'Resumed';
   return { ok: true, message: `${action} ${focused?.name ?? target}` };
 }

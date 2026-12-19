@@ -9,7 +9,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-test('/send distinguishes local queueing, accepted sends and session rejection', async t => {
+test('/send reports dispatch outcomes and /resume recovers from a failed restart', async t => {
   const home = mkdtempSync(join(tmpdir(), 'lm-send-outcomes-'));
   const preload = join(home, 'offline-terminal.mjs');
   const trace = join(home, 'sent.txt');
@@ -23,14 +23,23 @@ test('/send distinguishes local queueing, accepted sends and session rejection',
   writeFileSync(preload, `
     import { appendFileSync } from 'node:fs';
     import { ClaudeSession } from ${JSON.stringify(sessionModule)};
-    ClaudeSession.prototype.start = function () { this.emit('event', { type: 'ready' }); };
-    ClaudeSession.prototype.isReady = () => true;
+    let rejectNextStart = false;
+    ClaudeSession.prototype.start = function () {
+      if (rejectNextStart) {
+        rejectNextStart = false;
+        throw new Error('synthetic internal launch detail');
+      }
+      this.fixtureStarted = true;
+      this.emit('event', { type: 'ready' });
+    };
+    ClaudeSession.prototype.isReady = function () { return this.fixtureStarted === true; };
     ClaudeSession.prototype.isRunning = () => false;
     ClaudeSession.prototype.shutdown = () => {};
     ClaudeSession.prototype.sendUserMessage = function (message) {
       if (message === 'reject fixture') throw new Error('offline session rejected');
       appendFileSync(${JSON.stringify(trace)}, message + '\\n');
-      if (message === 'stop fixture') {
+      if (message === 'stop fixture' || message === 'stop before restart fixture') {
+        rejectNextStart = message === 'stop before restart fixture';
         setTimeout(() => this.emit('event', { type: 'exit', code: 1, signal: null }), 0);
       }
     };
@@ -89,10 +98,23 @@ test('/send distinguishes local queueing, accepted sends and session rejection',
   await seen('error:1', from);
   await command('send docs reject fixture', 'Could not send to docs');
   assert.equal(readFileSync(trace, 'utf8'), 'queued fixture\naccepted fixture\nstop fixture\n');
+  from = await command('send docs stop before restart fixture', 'Sent to docs');
+  await seen('error:1', from);
+  from = await command('resume docs', 'Could not resume the lane');
+  assert.doesNotMatch(output.slice(from) + stderr, /synthetic internal launch detail/);
+  assert.doesNotMatch(output.slice(from), /Resumed docs/);
+  await seen('error:1', from);
+  from = await command('list', '* docs');
+  await seen('id=d [error', from);
+  await command('resume --id d', 'Resumed d');
+  await command('send docs accepted after restart', 'Sent to docs');
+  assert.equal(readFileSync(trace, 'utf8'),
+    'queued fixture\naccepted fixture\nstop fixture\nstop before restart fixture\naccepted after restart\n');
   await command('kill docs', 'Killed docs');
   from = await command('send docs stopped fixture', 'Lane not found: docs');
   assert.ok(!output.slice(from).includes('Queued for docs'));
-  assert.equal(readFileSync(trace, 'utf8'), 'queued fixture\naccepted fixture\nstop fixture\n');
+  assert.equal(readFileSync(trace, 'utf8'),
+    'queued fixture\naccepted fixture\nstop fixture\nstop before restart fixture\naccepted after restart\n');
   await command('quit');
   assert.deepEqual(await Promise.race([closed, delay(2500, null, { ref: false })]), [0, null], stderr);
 });
