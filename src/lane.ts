@@ -231,8 +231,16 @@ export class Lane extends EventEmitter {
     if (!this.session) {
       const pending: PendingInput = { text: userInput };
       this.pendingInputs.push(pending);
-      this.start();
-      // Readiness may fire inside start() and drain this input immediately.
+      try {
+        this.restart();
+      } catch {
+        // A failed send must not be replayed when an operator resumes later.
+        // Retain older queued inputs that were never attempted.
+        const index = this.pendingInputs.indexOf(pending);
+        if (index !== -1) this.pendingInputs.splice(index, 1);
+        return pending.outcome ?? 'failed';
+      }
+      // Readiness may fire during restart and drain this input immediately.
       return pending.outcome ?? 'queued';
     }
 

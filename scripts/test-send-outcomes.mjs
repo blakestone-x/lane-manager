@@ -14,6 +14,7 @@ test('terminal reports send outcomes, retries restarts, and retains rejected pan
   const preload = join(home, 'offline-terminal.mjs');
   const trace = join(home, 'sent.txt');
   const rejected = join(home, 'rejected.txt');
+  const closeSignal = join(home, 'allow-offline-exit');
   const cli = fileURLToPath(new URL('../dist/index.js', import.meta.url));
   const sessionModule = new URL('../dist/claude-session.js', import.meta.url).href;
   const dir = join(home, '.lane-manager', 'lanes');
@@ -22,7 +23,7 @@ test('terminal reports send outcomes, retries restarts, and retains rejected pan
     config: { id: 'd', name: 'docs', cwd: home },
   }));
   writeFileSync(preload, `
-    import { appendFileSync } from 'node:fs';
+    import { appendFileSync, existsSync } from 'node:fs';
     import { ClaudeSession } from ${JSON.stringify(sessionModule)};
     let rejectNextStart = false;
     let paneAttempts = 0;
@@ -56,6 +57,15 @@ test('terminal reports send outcomes, retries restarts, and retains rejected pan
           } });
         }, 120);
       }
+      if (message === 'hold before admission fixture') {
+        this.fixtureBusy = true;
+        const pendingExit = setInterval(() => {
+          if (!existsSync(${JSON.stringify(closeSignal)})) return;
+          clearInterval(pendingExit);
+          rejectNextStart = true;
+          this.emit('event', { type: 'exit', code: 1, signal: null });
+        }, 10);
+      }
       if (message === 'stop fixture' || message === 'stop before restart fixture') {
         rejectNextStart = message === 'stop before restart fixture';
         setTimeout(() => this.emit('event', { type: 'exit', code: 1, signal: null }), 0);
@@ -82,11 +92,12 @@ test('terminal reports send outcomes, retries restarts, and retains rejected pan
   child.stdout.on('data', chunk => { output += chunk; });
   child.stderr.on('data', chunk => { stderr += chunk; });
   async function seen(value, from = 0) {
-    for (let i = 0; i < 100 && !output.slice(from).includes(value); i++) {
+    const matches = () => [value].flat().some(item => output.slice(from).includes(item));
+    for (let i = 0; i < 100 && !matches(); i++) {
       if (child.exitCode !== null) break;
       await delay(20);
     }
-    assert.ok(output.slice(from).includes(value), JSON.stringify({ value, output: output.slice(from), stderr }));
+    assert.ok(matches(), JSON.stringify({ value, output: output.slice(from).slice(-4000), stderr }));
   }
   async function command(text, result) {
     let from = output.length;
@@ -153,10 +164,24 @@ test('terminal reports send outcomes, retries restarts, and retains rejected pan
   assert.equal(readFileSync(trace, 'utf8'), fifoTrace);
   await seen('Queued for docs', from);
   assert.equal(readFileSync(rejected, 'utf8'), 'rejected\n');
+  await command('send docs hold before admission fixture', 'Sent to docs');
+  await command('send docs prior queued fixture', 'Queued for docs');
+  from = output.length;
+  writeFileSync(closeSignal, '');
+  await seen('error:1', from);
+  from = await command('send docs failed admission fixture', ['Could not send to docs', 'synthetic internal launch detail']);
+  const failureNotice = output.slice(from);
+  await command('resume --id d', 'Resumed d');
+  const resumedTrace = fifoTrace + 'hold before admission fixture\nprior queued fixture\n';
+  assert.equal(readFileSync(trace, 'utf8'), resumedTrace);
+  assert.match(failureNotice, /Could not send to docs/);
+  assert.doesNotMatch(failureNotice, /synthetic internal launch detail/);
+  await command('send docs post-recovery fixture', 'Sent to docs');
+  assert.equal(readFileSync(trace, 'utf8'), resumedTrace + 'post-recovery fixture\n');
   await command('kill docs', 'Killed docs');
   from = await command('send docs stopped fixture', 'Lane not found: docs');
   assert.ok(!output.slice(from).includes('Queued for docs'));
-  assert.equal(readFileSync(trace, 'utf8'), fifoTrace);
+  assert.equal(readFileSync(trace, 'utf8'), resumedTrace + 'post-recovery fixture\n');
   await command('quit');
   assert.deepEqual(await Promise.race([closed, delay(2500, null, { ref: false })]), [0, null], stderr);
 });
