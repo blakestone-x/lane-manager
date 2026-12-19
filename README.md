@@ -275,7 +275,10 @@ but did not run the test.
 Lane Manager writes each update to a temporary file before replacing the
 saved lane. If a write fails (for example, the disk fills up), the previous
 snapshot remains available to `lm --list` and restore. Changes since that
-snapshot may be lost. Both commands ignore leftover `.tmp` files.
+snapshot may be lost. The terminal warns when a lane's latest autosave
+failed and clears that lane's warning after a later successful save. Check
+storage before exiting if the warning remains. Both commands ignore
+leftover `.tmp` files.
 
 ### Stopping a lane across restarts
 

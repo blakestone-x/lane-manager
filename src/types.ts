@@ -34,6 +34,8 @@ export interface LaneState extends LaneConfig {
   createdAt: number;
   lastActivity: number;
   errorMessage?: string;
+  /** The last completed Lane Manager autosave failed in this process. */
+  saveFailed?: boolean;
 }
 
 export interface PersistedLane {

@@ -26,6 +26,7 @@ export function StatusBar({
     return acc;
   }, {} as Record<string, number>);
 
+  const failedSaves = lanes.filter(lane => lane.saveFailed).length;
   const visibleLabel = visibleRange
     ? `panes ${visibleRange.start + 1}-${visibleRange.start + visibleRange.count}/${lanes.length}`
     : null;
@@ -68,6 +69,11 @@ export function StatusBar({
             : `${notice ? 'ESC dismiss notice │ ' : ''}Tab switch │ / command │ Enter send │ Ctrl+C quit`}
         </Text>
       </Box>
+      {failedSaves > 0 && (
+        <Box>
+          <Text color="yellow">Autosave failed for {failedSaves} lane(s). Saved history may be stale.</Text>
+        </Box>
+      )}
       {notice && (
         <Box>
           <Text color={noticeColor || 'yellow'}>{notice}</Text>

@@ -18,6 +18,7 @@ export class LaneManager extends EventEmitter {
   // Also guard restores already in flight, or a stop that couldn't be saved.
   private stoppedIds = new Set<string>();
   private activeLaneId: string | null = null;
+  private failedSaves = new Set<string>();
 
   constructor(options: LaneManagerOptions = {}) {
     super();
@@ -94,9 +95,19 @@ export class LaneManager extends EventEmitter {
   }
 
   private persistLane(lane: Lane): void {
-    saveLane(lane.toPersisted()).catch(() => {
-      // best-effort persistence
-    });
+    void saveLane(lane.toPersisted()).then(
+      () => this.setSaveFailed(lane, false),
+      () => this.setSaveFailed(lane, true),
+    );
+  }
+
+  private setSaveFailed(lane: Lane, failed: boolean): void {
+    // A late save result cannot change health for a removed lane or another
+    // worker. Only this lane's next successful save clears its warning.
+    if (this.lanes.get(lane.id) !== lane || this.failedSaves.has(lane.id) === failed) return;
+    if (failed) this.failedSaves.add(lane.id);
+    else this.failedSaves.delete(lane.id);
+    this.emit('lanes-changed');
   }
 
   async restoreLane(id: string): Promise<Lane | null> {
@@ -163,6 +174,7 @@ export class LaneManager extends EventEmitter {
 
   private forgetLane(lane: Lane): void {
     this.lanes.delete(lane.id);
+    this.failedSaves.delete(lane.id);
     if (this.activeLaneId === lane.id) {
       const remaining = Array.from(this.lanes.keys());
       this.activeLaneId = remaining[0] ?? null;
@@ -202,7 +214,10 @@ export class LaneManager extends EventEmitter {
   }
 
   listLanes(): LaneState[] {
-    return Array.from(this.lanes.values()).map((l) => l.getState());
+    return Array.from(this.lanes.values(), lane => ({
+      ...lane.getState(),
+      saveFailed: this.failedSaves.has(lane.id),
+    }));
   }
 
   getTotalTokens(): LaneTokenUsage {
@@ -241,6 +256,7 @@ export class LaneManager extends EventEmitter {
       lane.kill();
     }
     this.lanes.clear();
+    this.failedSaves.clear();
   }
 
   private findLane(idOrName: string): Lane | null {
