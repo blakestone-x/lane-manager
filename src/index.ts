@@ -11,7 +11,8 @@ function restoreMode({ config, sessionEstablished }: PersistedLane) {
 // Lane activity comes from Date.now(). Keep malformed dates out of both
 // the recent ranking and the machine-readable inventory without dropping lanes.
 function savedActivity({ lastActivity }: PersistedLane): number | null {
-  return Number.isInteger(lastActivity) && lastActivity >= 0 && Number.isFinite(new Date(lastActivity).getTime())
+  return typeof lastActivity === 'number' && Number.isInteger(lastActivity) &&
+    lastActivity >= 0 && Number.isFinite(new Date(lastActivity).getTime())
     ? lastActivity : null;
 }
 

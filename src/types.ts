@@ -32,7 +32,7 @@ export interface LaneState extends LaneConfig {
   messages: LaneMessage[];
   tokens: LaneTokenUsage;
   createdAt: number;
-  lastActivity: number;
+  lastActivity: number | null;
   errorMessage?: string;
   /** The last completed Lane Manager autosave failed in this process. */
   saveFailed?: boolean;
@@ -43,7 +43,7 @@ export interface PersistedLane {
   messages: LaneMessage[];
   tokens: LaneTokenUsage;
   createdAt: number;
-  lastActivity: number;
+  lastActivity: number | null;
   /** True once Claude Code has written the session to disk (first completed turn). */
   sessionEstablished?: boolean;
 }

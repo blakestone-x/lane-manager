@@ -68,7 +68,10 @@ an executable whose name starts with a dash.
 `lm --list --json` returns `{lanes, skipped}`. Each lane includes `name`, `cwd`,
 `lastActivity` (Unix milliseconds or `null`), and `restore` (`resume` or `fresh`).
 This is the saved restore plan, not a live status check or proof the session
-still exists. For each lane ID, list and restore prefer the valid autosave
+still exists. Saved activity stamps come from lane creation or a transcript
+append (including queued or failed input attempts and system messages), not
+file modification time or proof of agent work. A quiet restore keeps a
+missing activity timestamp unknown. For each lane ID, list and restore prefer the valid autosave
 named exactly `<lane-id>.json` with that same ID inside it. If that file is
 missing or invalid, they use the first valid copy in filename order. They
 do not guess which backup is newest. Copies with the same ID count toward

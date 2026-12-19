@@ -35,7 +35,7 @@ export class Lane extends EventEmitter {
   public messages: LaneMessage[] = [];
   public tokens: LaneTokenUsage = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, costUsd: 0 };
   public createdAt: number;
-  public lastActivity: number;
+  public lastActivity: number | null;
   public errorMessage?: string;
 
   private deps: LaneDeps;
@@ -87,7 +87,8 @@ export class Lane extends EventEmitter {
       costUsd: usage.costUsd ?? 0,
     };
     lane.createdAt = p.createdAt ?? Date.now();
-    lane.lastActivity = p.lastActivity ?? Date.now();
+    // Restoring does not create transcript activity for a legacy save.
+    lane.lastActivity = p.lastActivity ?? null;
     lane.resumeOnStart = established;
     lane.sessionEstablished = established;
     return lane;

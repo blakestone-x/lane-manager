@@ -77,6 +77,40 @@ test('blank embedded lane IDs are invalid, not part of the saved restore plan', 
   assert.deepEqual(files.map(file => readFileSync(file, 'utf8')), fixtures);
 });
 
+test('quiet legacy restores cannot invent the newest saved activity', t => {
+  const { dir, run, node } = fixture(t);
+  mkdirSync(dir, { recursive: true });
+  const entries = [
+    ['dated', { lastActivity: 1000 }],
+    ['missing', {}],
+    ['unknown', { lastActivity: null }],
+  ].map(([id, fields]) => [join(dir, id + '.json'), JSON.stringify({
+    config: { id, name: id, cwd: '/fixture' }, ...fields,
+  })]);
+  for (const [path, raw] of entries) writeFileSync(path, raw);
+  const summaryFlags = ['--list', '--summary', '--json'];
+  const before = run(...summaryFlags);
+  assert.equal(before.status, 0, before.stderr);
+  assert.deepEqual(entries.map(([path]) => readFileSync(path, 'utf8')), entries.map(([, raw]) => raw));
+
+  const dist = new URL('../dist/', import.meta.url);
+  const restored = node('--input-type=module', '-e', `
+    import assert from 'node:assert/strict';
+    import { ClaudeSession } from ${JSON.stringify(new URL('claude-session.js', dist).href)};
+    import { LaneManager } from ${JSON.stringify(new URL('lane-manager.js', dist).href)};
+    ClaudeSession.prototype.start = function () { this.emit('event', { type: 'ready' }); };
+    assert.equal(await new LaneManager().restoreAll(), 3);
+  `);
+  assert.equal(restored.status, 0, restored.stderr);
+  const recent = run('--list', '--recent', '1', '--json');
+  assert.equal(recent.status, 0, recent.stderr);
+  assert.equal(JSON.parse(recent.stdout).lanes[0].name, 'dated');
+  const result = run('--list', '--json');
+  assert.equal(result.status, 0, result.stderr);
+  assert.deepEqual(JSON.parse(result.stdout).lanes.map(lane => lane.lastActivity), [1000, null, null]);
+  assert.equal(run(...summaryFlags).stdout, before.stdout);
+});
+
 test('JSON alone fails instead of opening the interactive UI', t => {
   const { dir, run } = fixture(t);
   const result = run('--json');
