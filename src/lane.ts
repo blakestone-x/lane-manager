@@ -236,9 +236,13 @@ export class Lane extends EventEmitter {
       return pending.outcome ?? 'queued';
     }
 
-    if (!this.session.isReady() || this.session.isRunning() || this.paused) {
-      this.pendingInputs.push({ text: userInput });
-      return 'queued';
+    if (this.pendingInputs.length > 0 || !this.session.isReady() || this.session.isRunning() || this.paused) {
+      const pending: PendingInput = { text: userInput };
+      this.pendingInputs.push(pending);
+      // An earlier rejection may have left the session idle with queued work.
+      // Give the oldest pending message the next available turn.
+      this.flushPending();
+      return pending.outcome ?? 'queued';
     }
 
     return this.dispatch(this.session, userInput);

@@ -348,8 +348,10 @@ read the middleware docs and summarize how request logging works
 
 For `/send`, **Sent** means the lane's session accepted the input, not that
 the agent replied or finished. **Queued** means Lane Manager kept the message
-in memory until the open lane can accept it. A session rejection is reported
-as a failed send. Queuing is not durable across lane or app shutdown.
+in memory until the open lane can accept it. New inputs wait behind older
+inputs still in that lane's queue. An immediate rejection is reported as a
+failed send; a rejected queued input is not retried automatically.
+Queuing is not durable across lane or app shutdown.
 When a message typed in a pane cannot be sent, the pane keeps the draft
 and shows a notice so you can check the lane before retrying.
 
