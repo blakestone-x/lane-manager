@@ -9,7 +9,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-test('/send reports dispatch outcomes and /resume recovers from a failed restart', async t => {
+test('terminal reports send outcomes, retries restarts, and retains rejected pane drafts', async t => {
   const home = mkdtempSync(join(tmpdir(), 'lm-send-outcomes-'));
   const preload = join(home, 'offline-terminal.mjs');
   const trace = join(home, 'sent.txt');
@@ -24,6 +24,7 @@ test('/send reports dispatch outcomes and /resume recovers from a failed restart
     import { appendFileSync } from 'node:fs';
     import { ClaudeSession } from ${JSON.stringify(sessionModule)};
     let rejectNextStart = false;
+    let paneAttempts = 0;
     ClaudeSession.prototype.start = function () {
       if (rejectNextStart) {
         rejectNextStart = false;
@@ -36,7 +37,10 @@ test('/send reports dispatch outcomes and /resume recovers from a failed restart
     ClaudeSession.prototype.isRunning = () => false;
     ClaudeSession.prototype.shutdown = () => {};
     ClaudeSession.prototype.sendUserMessage = function (message) {
-      if (message === 'reject fixture') throw new Error('offline session rejected');
+      if (message === 'reject fixture' ||
+          (message === 'pane draft fixture' && paneAttempts++ === 0)) {
+        throw new Error('offline session rejected');
+      }
       appendFileSync(${JSON.stringify(trace)}, message + '\\n');
       if (message === 'stop fixture' || message === 'stop before restart fixture') {
         rejectNextStart = message === 'stop before restart fixture';
@@ -110,11 +114,24 @@ test('/send reports dispatch outcomes and /resume recovers from a failed restart
   await command('send docs accepted after restart', 'Sent to docs');
   assert.equal(readFileSync(trace, 'utf8'),
     'queued fixture\naccepted fixture\nstop fixture\nstop before restart fixture\naccepted after restart\n');
+  from = output.length;
+  child.stdin.write('pane draft fixture');
+  await seen('› pane draft fixture', from);
+  from = output.length;
+  child.stdin.write('\r');
+  await seen('error:1', from);
+  await seen('› pane draft fixture', from);
+  await seen('Draft kept', from);
+  assert.doesNotMatch(readFileSync(trace, 'utf8'), /pane draft fixture/);
+  from = output.length;
+  child.stdin.write('\r'); // Retry without retyping.
+  await seen('message this lane...', from);
+  assert.equal(readFileSync(trace, 'utf8').split('\n').filter(line => line === 'pane draft fixture').length, 1);
   await command('kill docs', 'Killed docs');
   from = await command('send docs stopped fixture', 'Lane not found: docs');
   assert.ok(!output.slice(from).includes('Queued for docs'));
   assert.equal(readFileSync(trace, 'utf8'),
-    'queued fixture\naccepted fixture\nstop fixture\nstop before restart fixture\naccepted after restart\n');
+    'queued fixture\naccepted fixture\nstop fixture\nstop before restart fixture\naccepted after restart\npane draft fixture\n');
   await command('quit');
   assert.deepEqual(await Promise.race([closed, delay(2500, null, { ref: false })]), [0, null], stderr);
 });

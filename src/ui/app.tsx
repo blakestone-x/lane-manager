@@ -28,6 +28,7 @@ export function App({ manager, initialNotice }: AppProps) {
   const [commandInput, setCommandInput] = useState('');
   const [mode, setMode] = useState<InputMode>('lane');
   const [notice, setNotice] = useState<string | undefined>(initialNotice?.message);
+  const failedSendLane = useRef<string | null>(null);
   const [noticeColor, setNoticeColor] = useState<string | undefined>(initialNotice?.ok === false ? 'red' : 'green');
   const [paneStart, setPaneStart] = useState(0);
   const [, forceRender] = useState(0);
@@ -94,6 +95,7 @@ export function App({ manager, initialNotice }: AppProps) {
         setMode('lane');
         setCommandInput('');
       } else if (notice) {
+        failedSendLane.current = null;
         setNotice(undefined);
       }
     } else if (!key.ctrl && !key.meta && inputChar === '/' && mode === 'lane' &&
@@ -121,18 +123,30 @@ export function App({ manager, initialNotice }: AppProps) {
 
   const handleLaneSubmit = (laneId: string, value: string) => {
     if (!value.trim()) return;
-    setLaneInputs((prev) => ({ ...prev, [laneId]: '' }));
-
+    const clearDraft = () => setLaneInputs(prev => ({ ...prev, [laneId]: '' }));
     if (value.startsWith('/')) {
+      clearDraft();
       runCommand(value);
       return;
     }
 
+    let accepted: boolean;
     try {
-      manager.sendTo(laneId, value);
-    } catch (err: any) {
-      setNotice(`Error: ${err.message}`);
+      accepted = manager.sendTo(laneId, value) !== 'failed';
+    } catch {
+      accepted = false;
+    }
+    if (!accepted) {
+      failedSendLane.current = laneId;
+      setNotice('Could not send. Draft kept; check the lane before retrying.');
       setNoticeColor('red');
+      return;
+    }
+    // An accepted or locally queued submission belongs to the lane now.
+    clearDraft();
+    if (failedSendLane.current === laneId) {
+      failedSendLane.current = null;
+      setNotice(undefined);
     }
   };
 
@@ -155,6 +169,7 @@ export function App({ manager, initialNotice }: AppProps) {
     }
     const result = await handleCommand(trimmed, manager);
     if (result) {
+      failedSendLane.current = null;
       setNotice(result.message);
       setNoticeColor(result.ok ? 'green' : 'red');
       refreshLanes();
