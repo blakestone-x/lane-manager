@@ -305,8 +305,10 @@ with the same name but different IDs are unaffected. Stopped copies don't
 count as invalid files in `--list`.
 
 If the stop can't be saved, the lane stays stopped in this app but may
-return on restart. Check storage and use `lm --no-restore` to start without
-reopening saved lanes.
+return on restart. Repair lane storage and retry `/kill --id <id>` in the
+same app before quitting. `Saved stop for <id>` confirms the retry recorded
+the stop without starting or stopping another worker. If you already quit,
+`lm --no-restore` starts without reopening saved lanes.
 
 ## Templates
 

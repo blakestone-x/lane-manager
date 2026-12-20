@@ -161,14 +161,21 @@ async function cmdKill(args: string[], manager: LaneManager): Promise<CommandRes
     return { ok: false, message: 'Ambiguous lane. Check /list and use /kill --id <id>.' };
   }
   const missing = { ok: false, message: `Lane not found: ${target}` };
-  if (!matches.length) return missing;
-  let ok: boolean;
+  const active = matches[0];
+  if (!active && !byId) return missing;
+  const id = active?.id ?? target;
   try {
-    ok = await manager.killLane(matches[0].id);
+    if (active) {
+      return await manager.killLane(id) ? { ok: true, message: `Killed ${target}` } : missing;
+    }
+    return await manager.retrySavedStop(id) ? { ok: true, message: `Saved stop for ${id}` } : missing;
   } catch {
-    return { ok: false, message: 'Could not save the stop. This lane may restore on restart. Check lane storage.' };
+    return {
+      ok: false,
+      message: 'Could not save the stop. This lane may restore on restart. Check lane storage.' +
+        (/\s/.test(id) ? '' : `\nAfter repair, retry /kill --id ${id} before quitting.`),
+    };
   }
-  return ok ? { ok: true, message: `Killed ${target}` } : missing;
 }
 
 function cmdPauseResume(command: 'pause' | 'resume', args: string[], manager: LaneManager): CommandResult {

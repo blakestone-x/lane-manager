@@ -1,6 +1,7 @@
 // Exercise compiled commands with synthetic storage. Never start SDK sessions.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { promises as fs, mkdtempSync, mkdirSync, readFileSync, writeFileSync, existsSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -103,6 +104,39 @@ test('failed marker creation warns, preserves saves and prevents a local restart
   assert.equal(await manager.restoreAll(), 0);
   assert.equal(await manager.restoreLane('a'), null);
   assert.equal(await new LaneManager().restoreAll(), 1);
+});
+
+test('explicit retry shares an in-flight stop write and accepts an existing marker', async t => {
+  const manager = new LaneManager();
+  await manager.restoreAll();
+  write('disk-only.json', record('disk-only', '/not-opened'));
+  writeFileSync(stops, 'not a directory');
+  assert.equal((await handleCommand('/kill --id a', manager)).ok, false);
+  assert.equal((await handleCommand('/kill --id disk-only', manager)).ok, false);
+  assert.equal((await handleCommand('/kill --id a', manager)).ok, false);
+
+  rmSync(stops);
+  const key = createHash('sha256').update(JSON.stringify('a')).digest('hex');
+  mkdirSync(join(stops, key), { recursive: true });
+  assert.equal(await manager.restoreAll(), 1); // only disk-only; marker remains authoritative
+  assert.equal(await manager.restoreLane('a'), null);
+
+  const mkdir = fs.mkdir;
+  let markerWrites = 0;
+  t.mock.method(fs, 'mkdir', (path, options) => {
+    if (path === join(stops, key)) markerWrites++;
+    return mkdir(path, options);
+  });
+  const [a, b] = await Promise.all([
+    handleCommand('/kill --id a', manager), handleCommand('/rm --id a', manager),
+  ]);
+  assert.equal(a.ok && b.ok, true);
+  assert.equal(markerWrites, 1);
+  assert.equal(existsSync(join(dir, 'a.json')), false);
+  assert.equal(existsSync(join(dir, 'copy.json')), true);
+  assert.equal(manager.getLane('disk-only').name, 'review');
+  assert.equal((await handleCommand('/kill --id a', manager)).ok, false);
+  assert.equal((await new LaneManager().restoreAll()), 1);
 });
 
 test('stopping a lane restored from a copy preserves unrelated canonical content', async () => {

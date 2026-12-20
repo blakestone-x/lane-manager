@@ -17,6 +17,9 @@ export class LaneManager extends EventEmitter {
   private defaultModel?: string;
   // Also guard restores already in flight, or a stop that couldn't be saved.
   private stoppedIds = new Set<string>();
+  // Only explicit local stops can be retried. A null entry means the write
+  // failed; a promise lets overlapping retries share one persistence attempt.
+  private pendingStops = new Map<string, Promise<void> | null>();
   private activeLaneId: string | null = null;
   private failedSaves = new Set<string>();
 
@@ -167,8 +170,26 @@ export class LaneManager extends EventEmitter {
     if (!lane) return false;
     this.stoppedIds.add(lane.id);
     lane.kill();
+    this.pendingStops.set(lane.id, null);
     this.forgetLane(lane);
-    await deleteSavedLane(lane.id);
+    await this.retrySavedStop(lane.id);
+    return true;
+  }
+
+  async retrySavedStop(id: string): Promise<boolean> {
+    if (!this.pendingStops.has(id)) return false;
+    let attempt = this.pendingStops.get(id);
+    if (!attempt) {
+      attempt = deleteSavedLane(id).then(
+        () => { this.pendingStops.delete(id); },
+        error => {
+          this.pendingStops.set(id, null);
+          throw error;
+        },
+      );
+      this.pendingStops.set(id, attempt);
+    }
+    await attempt;
     return true;
   }
 
