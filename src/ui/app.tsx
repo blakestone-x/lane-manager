@@ -205,6 +205,7 @@ export function App({ manager, initialNotice }: AppProps) {
     }
   });
   const paneHeight = Math.max(0, termHeight - footerHeight);
+  const activeLaneState = lanes.find((lane) => lane.id === activeId);
 
   return (
     <Box flexDirection="column" width={termWidth} height={termHeight}>
@@ -250,8 +251,10 @@ export function App({ manager, initialNotice }: AppProps) {
       <Box ref={footer} flexDirection="column" flexShrink={0}>
         <StatusBar
           lanes={lanes}
-          activeName={lanes.find((l) => l.id === activeId)?.name ?? null}
+          activeName={activeLaneState?.name ?? null}
           tokens={tokens}
+          activeLimits={activeLaneState?.rateLimits}
+          activeQueued={activeLaneState?.rateLimits?.length ? manager.getActiveLane()?.getQueuedInputCount() ?? 0 : 0}
           notice={notice}
           noticeColor={noticeColor}
           visibleRange={paneHeight >= MIN_LANE_PANE_HEIGHT && lanes.length > 0 ? { start: visibleStart, count: visibleLanes.length } : null}

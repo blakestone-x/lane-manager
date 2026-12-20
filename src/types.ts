@@ -1,3 +1,5 @@
+import type { LaneLimitNotice } from './rate-limit.js';
+
 export type LaneStatus = 'idle' | 'starting' | 'running' | 'paused' | 'error' | 'killed';
 
 export interface LaneMessage {
@@ -36,6 +38,7 @@ export interface LaneState extends LaneConfig {
   errorMessage?: string;
   /** The last completed Lane Manager autosave failed in this process. */
   saveFailed?: boolean;
+  rateLimits?: readonly LaneLimitNotice[];
 }
 
 export interface PersistedLane {
@@ -56,6 +59,7 @@ export interface GlobalConfig {
 }
 
 export type LaneEvent =
+  | { type: 'rate_limit'; laneId: string }
   | { type: 'message'; laneId: string; message: LaneMessage }
   | { type: 'status'; laneId: string; status: LaneStatus; error?: string }
   | { type: 'tokens'; laneId: string; tokens: LaneTokenUsage }

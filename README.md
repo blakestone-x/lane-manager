@@ -372,6 +372,7 @@ and shows a notice so you can check the lane before retrying.
 
 For `/bridge`, **Bridged** means the receiving session accepted the input,
 while **Queued bridge** means it is waiting in that lane's memory queue.
+
 Neither proves the receiving agent read it, replied, or finished work.
 
 Both `/send` and `/bridge` preserve spacing inside the message. For example,
@@ -382,6 +383,23 @@ Bridge a finding:
 ```
 /bridge research api "Request logging wraps every handler; new routes get it for free"
 ```
+
+### Provider-reported lane limits
+
+If the Claude Agent SDK emits a subscription limit warning or rejection,
+the focused lane's footer shows the notice beside its pending-input count.
+Switch lanes to inspect their own notices. Missing scope, reset or usage
+stays unknown. The footer prioritizes non-expired rejections over warnings
+and notes if other bucket notices exist. An explicit allowed event clears
+only the matching known bucket; unknown-scope signals do not clear other
+notices. Once the reported reset time passes, the notice is marked stale,
+not ready.
+
+This is a local observation, not a quota dashboard or a guarantee that
+the SDK sends an event. It does not change how inputs are dispatched,
+retry anything, switch accounts, or mark a saved handoff fresh. Notices
+are not written into transcripts or saves; a newly started worker has
+no saved rate-limit evidence.
 
 ## Architecture
 

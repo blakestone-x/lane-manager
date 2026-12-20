@@ -6,6 +6,7 @@ import {
   type SDKMessage,
   type SDKUserMessage,
 } from '@anthropic-ai/claude-agent-sdk';
+import { readRateLimit, type LaneLimitSignal } from './rate-limit.js';
 
 export interface ClaudeSessionOptions {
   cwd: string;
@@ -27,6 +28,7 @@ export interface TokenUsage {
 }
 
 export type ClaudeSessionEvent =
+  | { type: 'rate_limit'; signal: LaneLimitSignal }
   | { type: 'ready'; sessionId: string }
   | { type: 'assistant_text'; text: string }
   | { type: 'tool_use'; toolName: string; input: unknown; id: string }
@@ -173,6 +175,12 @@ export class ClaudeSession extends EventEmitter {
 
   private handleMessage(msg: SDKMessage): void {
     switch (msg.type) {
+      case 'rate_limit_event': {
+        const signal = readRateLimit(msg.rate_limit_info);
+        if (signal) this.emitSafe({ type: 'rate_limit', signal });
+        return;
+      }
+
       case 'system':
         // init and friends are informational; ready is emitted on start.
         return;

@@ -1,11 +1,14 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { Box, Text } from 'ink';
 import { LaneState, LaneTokenUsage } from '../types.js';
+import { summarizeLimits, type LaneLimitNotice } from '../rate-limit.js';
 
 interface Props {
   lanes: LaneState[];
   activeName: string | null;
   tokens: LaneTokenUsage;
+  activeLimits?: readonly LaneLimitNotice[];
+  activeQueued: number;
   notice?: string;
   noticeColor?: string;
   visibleRange: { start: number; count: number } | null;
@@ -16,11 +19,28 @@ export function StatusBar({
   lanes,
   activeName,
   tokens,
+  activeLimits,
+  activeQueued,
   notice,
   noticeColor,
   visibleRange,
   mode,
 }: Props) {
+  const [, tick] = useState(0);
+  const now = Date.now();
+  const nextReset = Math.min(...(activeLimits ?? []).map(n => n.resetMs ?? Infinity).filter(t => t > now));
+  useEffect(() => {
+    if (!Number.isFinite(nextReset)) return;
+    let timer: ReturnType<typeof setTimeout>;
+    const schedule = () => {
+      const remaining = nextReset - Date.now();
+      if (remaining <= 0) tick(n => n + 1);
+      else timer = setTimeout(schedule, Math.min(remaining, 2_147_483_647));
+    };
+    schedule();
+    return () => clearTimeout(timer);
+  }, [nextReset]);
+  const limit = summarizeLimits(activeLimits ?? [], now, activeQueued);
   const counts = lanes.reduce((acc, l) => {
     acc[l.status] = (acc[l.status] || 0) + 1;
     return acc;
@@ -69,6 +89,7 @@ export function StatusBar({
             : `${notice ? 'ESC dismiss notice │ ' : ''}Tab switch │ / command │ Enter send │ Ctrl+C quit`}
         </Text>
       </Box>
+      {limit && <Text color="yellow">{limit}</Text>}
       {failedSaves > 0 && (
         <Box>
           <Text color="yellow">Autosave failed for {failedSaves} lane(s). Saved history may be stale.</Text>

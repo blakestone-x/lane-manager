@@ -9,6 +9,7 @@ import {
   LaneEvent,
   PersistedLane,
 } from './types.js';
+import type { LaneLimitNotice } from './rate-limit.js';
 import { savedUsage } from './config.js';
 import { ClaudeSession, ClaudeSessionEvent } from './claude-session.js';
 
@@ -44,6 +45,7 @@ export class Lane extends EventEmitter {
   private resumeOnStart = false;
   private sessionEstablished = false;
   private paused = false;
+  private rateLimits = new Map<string | null, LaneLimitNotice>();
   private toolNameByUseId: Map<string, string> = new Map();
 
   constructor(config: LaneConfig, deps: LaneDeps) {
@@ -127,13 +129,15 @@ export class Lane extends EventEmitter {
       createdAt: this.createdAt,
       lastActivity: this.lastActivity,
       errorMessage: this.errorMessage,
+      rateLimits: [...this.rateLimits.values()],
     };
   }
 
   start(): void {
     if (this.session) return;
+    this.rateLimits.clear();
     this.setStatus('starting');
-    this.session = new ClaudeSession({
+    const session = new ClaudeSession({
       cwd: this.cwd,
       sessionId: this.sessionId,
       systemPrompt: this.systemPrompt,
@@ -142,12 +146,29 @@ export class Lane extends EventEmitter {
       resume: this.resumeOnStart,
       claudeExecutable: this.deps.claudeExecutable,
     });
-    this.session.on('event', (e: ClaudeSessionEvent) => this.handleSessionEvent(e));
-    this.session.start();
+    this.session = session;
+    session.on('event', (e: ClaudeSessionEvent) => {
+      if (e.type !== 'rate_limit' || this.session === session) this.handleSessionEvent(e);
+    });
+    session.start();
   }
 
   private handleSessionEvent(e: ClaudeSessionEvent): void {
     switch (e.type) {
+      case 'rate_limit': {
+        const { status, bucket, resetMs, utilization } = e.signal;
+        if (status === 'allowed') {
+          if (bucket === null || !this.rateLimits.delete(bucket)) return;
+        } else {
+          const previous = this.rateLimits.get(bucket);
+          if (previous?.status === status && previous.resetMs === resetMs && previous.utilization === utilization) return;
+          this.rateLimits.delete(bucket);
+          this.rateLimits.set(bucket, { status, bucket, resetMs, utilization });
+        }
+        this.emitEvent({ type: 'rate_limit', laneId: this.id });
+        return;
+      }
+
       case 'ready':
         this.setStatus('idle');
         this.flushPending();
