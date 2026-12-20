@@ -6,6 +6,7 @@ import {
   LaneStatus,
   LaneMessage,
   LaneTokenUsage,
+  SavedLaneTokenUsage,
   LaneEvent,
   PersistedLane,
 } from './types.js';
@@ -44,6 +45,9 @@ export class Lane extends EventEmitter {
   private pendingInputs: PendingInput[] = [];
   private resumeOnStart = false;
   private sessionEstablished = false;
+  // Current-process arithmetic can count a known subtotal, but no future
+  // turn supplies the missing historical portion of a cumulative measure.
+  private unknownSavedUsage: (keyof LaneTokenUsage)[] = [];
   private paused = false;
   private rateLimits = new Map<string | null, LaneLimitNotice>();
   private toolNameByUseId: Map<string, string> = new Map();
@@ -79,7 +83,7 @@ export class Lane extends EventEmitter {
     };
     const lane = new Lane(config, deps);
     lane.messages = p.messages ?? [];
-    // Unknown counters start at zero for future turns; retain every valid sibling.
+    // Numeric live counters retain every valid sibling, plus observed new usage.
     const usage = savedUsage(p.tokens);
     lane.tokens = {
       input: usage.input ?? 0,
@@ -88,6 +92,8 @@ export class Lane extends EventEmitter {
       cacheWrite: usage.cacheWrite ?? 0,
       costUsd: usage.costUsd ?? 0,
     };
+    lane.unknownSavedUsage = (Object.keys(usage) as (keyof LaneTokenUsage)[])
+      .filter(key => usage[key] === null);
     lane.createdAt = p.createdAt ?? Date.now();
     // Restoring does not create transcript activity for a legacy save.
     lane.lastActivity = p.lastActivity ?? null;
@@ -97,10 +103,12 @@ export class Lane extends EventEmitter {
   }
 
   toPersisted(): PersistedLane {
+    const tokens: SavedLaneTokenUsage = { ...this.tokens };
+    for (const key of this.unknownSavedUsage) tokens[key] = null;
     return {
       config: this.toConfig(),
       messages: this.messages,
-      tokens: this.tokens,
+      tokens,
       createdAt: this.createdAt,
       lastActivity: this.lastActivity,
       sessionEstablished: this.sessionEstablished,

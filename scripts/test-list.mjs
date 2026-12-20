@@ -155,6 +155,64 @@ test('usage displays only saved counters and distinguishes zero from unknown', t
   assert.doesNotMatch(run('--list', '--json').stdout, /usage|costUsd/);
 });
 
+test('compiled restore never turns unknown saved usage into zero', t => {
+  const { dir, run, node } = fixture(t);
+  const home = join(dir, '..', '..');
+  const cli = fileURLToPath(new URL('../dist/index.js', import.meta.url));
+  const preload = join(home, 'offline-usage.mjs');
+  mkdirSync(dir, { recursive: true });
+  const known = { input: 9, output: 0, cacheRead: 3, cacheWrite: 0, costUsd: 0 };
+  const unknown = { input: null, output: null, cacheRead: null, cacheWrite: null, costUsd: null };
+  for (const [id, tokens] of [
+    ['complete', known],
+    ['missing', undefined],
+    ['partial', { input: 0, output: -1, cacheRead: 'not-a-count', costUsd: 0.25 }],
+  ]) {
+    writeFileSync(join(dir, id + '.json'), JSON.stringify({ config: { id, name: id, cwd: join(home, id) }, tokens }));
+  }
+  writeFileSync(preload, `
+    import { ClaudeSession } from ${JSON.stringify(new URL('../dist/claude-session.js', import.meta.url).href)};
+    import { basename } from 'node:path';
+    const advance = process.argv.includes('fixture-advance');
+    ClaudeSession.prototype.start = function () {
+      this.emit('event', { type: 'ready' });
+      if (advance && ['complete', 'partial'].includes(basename(this.options.cwd))) {
+        this.emit('event', { type: 'turn_complete', usage: {
+          input: 4, output: 5, cacheRead: 6, cacheWrite: 7, costUsd: 0.125
+        } });
+      }
+    };
+    ClaudeSession.prototype.shutdown = () => {};
+    process.stdin.isTTY = true;
+    process.stdin.setRawMode = enabled => {
+      if (enabled) setTimeout(() => process.stdin.emit('data', Buffer.from([3])), 100);
+      return process.stdin;
+    };
+    process.stdin.ref ??= () => process.stdin;
+    process.stdin.unref ??= () => process.stdin;
+  `);
+  function usage() {
+    const result = run('--list', '--usage', '--json');
+    assert.equal(result.status, 0, result.stderr);
+    return Object.fromEntries(JSON.parse(result.stdout).lanes.map(row => [row.name, row.usage]));
+  }
+  const before = { complete: known, missing: unknown, partial: { ...unknown, input: 0, costUsd: 0.25 } };
+  assert.deepEqual(usage(), before);
+  const quiet = node('--import', preload, cli);
+  assert.equal(quiet.status, 0, quiet.stderr);
+  assert.match(quiet.stdout, /3 lanes/);
+  assert.deepEqual(usage(), before);
+  assert.match(run('--list', '--usage').stdout, /in=0 out=\? cacheR=\? cacheW=\? cost=\$0\.2500/);
+
+  const turn = node('--import', preload, cli, '--model', 'fixture-advance');
+  assert.equal(turn.status, 0, turn.stderr);
+  assert.deepEqual(usage(), {
+    ...before,
+    complete: { input: 13, output: 5, cacheRead: 9, cacheWrite: 7, costUsd: 0.125 },
+    partial: { ...unknown, input: 4, costUsd: 0.375 },
+  });
+});
+
 test('restored status sums valid saved counters without coercing damaged ones', t => {
   const { dir, node } = fixture(t);
   mkdirSync(dir, { recursive: true });

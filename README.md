@@ -155,8 +155,10 @@ Add `--usage` to either list mode to compare saved counters before restoring.
 `output`, `cacheRead`, `cacheWrite` (tokens) and `costUsd`. Missing or invalid
 counters appear as `?` in text and `null` in JSON. These are local snapshots
 of Lane Manager’s counters, not live usage, remaining credits or a bill.
-On restore, missing or invalid counters start at zero. Valid counters and
-messages are kept, but totals may omit some earlier usage.
+In a running lane, the live totals include only known usage and may omit
+earlier usage. In saved usage, a restored lane's missing cumulative
+counters stay unknown even after later turns: new measurements cannot
+reconstruct that history. Known saved counters keep accumulating.
 
 Without the link:
 

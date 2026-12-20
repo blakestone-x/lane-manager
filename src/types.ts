@@ -41,10 +41,13 @@ export interface LaneState extends LaneConfig {
   rateLimits?: readonly LaneLimitNotice[];
 }
 
+/** Missing legacy measurements stay unknown in cumulative saved usage. */
+export type SavedLaneTokenUsage = { [K in keyof LaneTokenUsage]?: number | null };
+
 export interface PersistedLane {
   config: LaneConfig;
   messages: LaneMessage[];
-  tokens: LaneTokenUsage;
+  tokens?: SavedLaneTokenUsage;
   createdAt: number;
   lastActivity: number | null;
   /** True once Claude Code has written the session to disk (first completed turn). */
