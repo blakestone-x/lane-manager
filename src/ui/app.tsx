@@ -124,12 +124,8 @@ export function App({ manager, initialNotice }: AppProps) {
   const handleLaneSubmit = (laneId: string, value: string) => {
     if (!value.trim()) return;
     const clearDraft = () => setLaneInputs(prev => ({ ...prev, [laneId]: '' }));
-    if (value.startsWith('/')) {
-      clearDraft();
-      runCommand(value);
-      return;
-    }
-
+    // A pasted slash-prefixed draft belongs to the pane. Only the
+    // explicit command bar may run local commands.
     let accepted: boolean;
     try {
       accepted = manager.sendTo(laneId, value) !== 'failed';

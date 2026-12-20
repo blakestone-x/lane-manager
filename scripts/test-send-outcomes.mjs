@@ -29,6 +29,7 @@ test('terminal reports send and bridge outcomes, retries restarts, and retains r
     import { ClaudeSession } from ${JSON.stringify(sessionModule)};
     let rejectNextStart = false;
     let paneAttempts = 0;
+    let slashAttempts = 0;
     ClaudeSession.prototype.start = function () {
       if (rejectNextStart) {
         rejectNextStart = false;
@@ -54,7 +55,8 @@ test('terminal reports send and bridge outcomes, retries restarts, and retains r
         throw new Error('offline queue rejection');
       }
       if (message === 'reject fixture' ||
-          (message === 'pane draft fixture' && paneAttempts++ === 0)) {
+          (message === 'pane draft fixture' && paneAttempts++ === 0) ||
+          (message === '/tmp/retry-rehearsal.txt' && slashAttempts++ === 0)) {
         throw new Error('offline session rejected');
       }
       appendFileSync(${JSON.stringify(trace)}, message + '\\n');
@@ -255,6 +257,38 @@ test('terminal reports send and bridge outcomes, retries restarts, and retains r
   await command('kill docs', 'Killed docs');
   from = await command('send docs stopped fixture', 'Lane not found: docs');
   assert.ok(!output.slice(from).includes('Queued for docs'));
+  assert.equal(readFileSync(trace, 'utf8'), expectedTrace);
+  // Terminal delivers a paste as one chunk. A slash-prefixed draft
+  // stays in the visible pane, so Enter should send, not run a command.
+  for (const draft of ['/tmp/rehearsal.txt', '/status']) {
+    from = output.length;
+    child.stdin.write(draft);
+    await seen('› ' + draft, from);
+    assert.doesNotMatch(output.slice(from), /cmd ›/);
+    from = output.length;
+    child.stdin.write('\r');
+    await seen('message this lane...', from);
+    expectedTrace += draft + '\n';
+    assert.equal(readFileSync(trace, 'utf8'), expectedTrace);
+    assert.doesNotMatch(output.slice(from), /Unknown command/);
+  }
+  const retryDraft = '/tmp/retry-rehearsal.txt';
+  from = output.length;
+  child.stdin.write(retryDraft);
+  await seen('› ' + retryDraft, from);
+  from = output.length;
+  child.stdin.write('\r');
+  await seen('Draft kept', from);
+  assert.match(output.slice(from), /› \/tmp\/retry-rehearsal\.txt/);
+  assert.equal(readFileSync(trace, 'utf8'), expectedTrace);
+  from = output.length;
+  child.stdin.write('\r');
+  await seen('message this lane...', from);
+  expectedTrace += retryDraft + '\n';
+  assert.equal(readFileSync(trace, 'utf8'), expectedTrace);
+
+  // Opening the command bar explicitly still runs the same local command.
+  await command('status', 'tokens: in=');
   assert.equal(readFileSync(trace, 'utf8'), expectedTrace);
   await command('quit');
   assert.deepEqual(await Promise.race([closed, delay(2500, null, { ref: false })]), [0, null], stderr);
