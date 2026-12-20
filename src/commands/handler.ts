@@ -27,7 +27,7 @@ export async function handleCommand(
       return cmdNew(input.slice('/new'.length).match(/"[^"]*"(?=\s|$)|\S+/g) ?? [], manager);
     case 'switch':
     case 'focus':
-      return cmdSwitch(args, manager);
+      return cmdSwitch(cmd, args, manager);
     case 'list':
     case 'ls':
       return cmdList(manager);
@@ -117,12 +117,20 @@ function cmdNew(args: string[], manager: LaneManager): CommandResult {
   }
 }
 
-function cmdSwitch(args: string[], manager: LaneManager): CommandResult {
-  if (args.length !== 1) return { ok: false, message: 'Usage: /switch <name>' };
-  const ok = manager.setActiveLane(args[0]);
-  return ok
-    ? { ok: true, message: `Switched to ${args[0]}` }
-    : { ok: false, message: `Lane not found: ${args[0]}` };
+function cmdSwitch(command: 'switch' | 'focus', args: string[], manager: LaneManager): CommandResult {
+  const byId = args[0] === '--id';
+  if (args.length !== (byId ? 2 : 1)) {
+    return { ok: false, message: `Usage: /${command} <name> or /${command} --id <id>` };
+  }
+  const target = args[byId ? 1 : 0];
+  const matches = matchingLanes(manager.listLanes(), target, byId);
+  if (matches.length > 1) {
+    return { ok: false, message: `Ambiguous lane. Check /list and use /${command} --id <id>.` };
+  }
+  if (!matches.length || !manager.setActiveLane(matches[0].id)) {
+    return { ok: false, message: `Lane not found: ${target}` };
+  }
+  return { ok: true, message: `Switched to ${target}` };
 }
 
 function cmdList(manager: LaneManager): CommandResult {
@@ -300,7 +308,7 @@ function cmdHelp(): CommandResult {
 Commands:
   /new <name> [cwd] [--template <name>] [--model <alias>] [--bypass]   Spawn a new lane
   /new docs "My Project"           Quote a working directory with spaces
-  /switch <name>                   Focus a lane
+  /switch <name> or --id <id>       Focus a lane (alias: /focus)
   /list (or /ls)                   List all lanes
   /kill <name>                     Stop and remove a lane
   /kill --id <id>                  Stop by exact lane ID from /list

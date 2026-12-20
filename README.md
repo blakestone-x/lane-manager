@@ -199,7 +199,7 @@ absolute path for future restores.
 | Command | Description |
 |---|---|
 | `/new <name> [cwd] [--template <name>] [--model <alias>] [--bypass]` | Spawn a new lane |
-| `/switch <name>` | Focus a different lane |
+| `/switch <name>` or `/switch --id <id>` (alias: `/focus`) | Focus a different lane |
 | `/list` (or `/ls`) | List all lanes |
 | `/kill <name>` or `/kill --id <id>` | Stop and remove one lane |
 | `/pause [name]`, `/pause --id <id>` | Pause a lane (default: focused) |
@@ -223,6 +223,10 @@ Quote template names containing spaces or starting with a dash, e.g.
 stop the command before a lane starts.
 
 Use one lane name at a time for `/switch`, `/kill`, `/pause` and `/resume`.
+If saved lanes share a name or a name matches another lane’s ID,
+`/switch` and `/focus` leave the current pane focused. Check `/list` and
+use `/switch --id <id>`.
+
 For example, `/kill api docs` stops neither lane. `/restore` takes no arguments:
 `/restore api` shows usage instead of starting every saved lane.
 
