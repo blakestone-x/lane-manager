@@ -68,10 +68,19 @@ async function cmdQuit(command: 'quit' | 'exit', args: string[], manager: LaneMa
           `Use /${command} --discard to quit without sending them.`,
       } : null;
     };
-    const before = queued();
+    const unsavedStops = (): CommandResult | null => {
+      const count = manager.getUnsavedStopCount();
+      return count > 0 ? {
+        ok: false,
+        message: `Unsaved stop for ${count} ${count === 1 ? 'lane' : 'lanes'}. Wait if the stop is saving; ` +
+          'if it failed, fix storage and retry /kill --id <id>.\n' +
+          `Use /${command} --discard to exit even if a stopped lane may reopen on restart.`,
+      } : null;
+    };
+    const before = queued() ?? unsavedStops();
     if (before) return before;
     const saves = await manager.checkSavesForQuit();
-    const after = queued();
+    const after = queued() ?? unsavedStops();
     if (after) return after;
     if (saves.failed > 0) {
       return {
@@ -349,7 +358,8 @@ Commands:
   /templates                       List lane templates (~/.lane-manager/templates.json)
   /restore                         Restore all saved lanes
   /help                            Show this help
-  /quit [--discard] (or /exit)     Exit; use --discard to skip queued inputs or unsaved history
+  /quit [--discard] (or /exit)     Exit; --discard can lose queued input or unsaved history
+                                   and allow an unsaved stop's lane to reopen on restart
 
 Lanes run with Claude Code's normal permission rules. --bypass starts a lane
 with --dangerously-skip-permissions semantics: no permission checks at all.

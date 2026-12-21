@@ -212,7 +212,7 @@ absolute path for future restores.
 | `/templates` | List your lane templates |
 | `/restore` | Restore all saved lanes |
 | `/help` | Show help |
-| `/quit [--discard]` or `/exit [--discard]` | Shut down all lanes and exit; require `--discard` if inputs are still queued or history cannot be saved |
+| `/quit [--discard]` or `/exit [--discard]` | Shut down all lanes and exit; require `--discard` while inputs are queued, history is unsaved, or a stop is unconfirmed |
 
 In the command bar, put double quotes around a working directory with spaces:
 `/new docs "~/My Projects/docs"` or `/new docs "C:\Work Files\Docs" --model sonnet`.
@@ -315,7 +315,10 @@ count as invalid files in `--list`.
 
 If the stop can't be saved, the lane stays stopped in this app but may
 return on restart. Repair lane storage and retry `/kill --id <id>` in the
-same app before quitting. `Saved stop for <id>` confirms the retry recorded
+same app before quitting. Plain `/quit` and `/exit` stay open while a stop
+is still saving or failed; they do not retry the stop for you. If you choose
+`--discard` instead, a lane without a saved stop can reopen on restart.
+`Saved stop for <id>` confirms the retry recorded
 the stop without starting or stopping another worker. If you already quit,
 `lm --no-restore` starts without reopening saved lanes.
 

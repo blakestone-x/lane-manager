@@ -4,16 +4,21 @@ import { spawn, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, sep } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-test('retrying a locally stopped lane after storage repair excludes it from the next start', async t => {
+test('plain quit refuses an unsaved stop until exact-ID retry succeeds', t => replay(t, 'repair'));
+test('deliberate discard can reopen a lane whose stop was never saved', t => replay(t, 'discard'));
+test('plain quit cannot leave while an explicit stop is still saving', t => replay(t, 'inflight'));
+
+async function replay(t, mode) {
   const home = mkdtempSync(join(tmpdir(), 'lm-stop-retry-'));
   const dir = join(home, '.lane-manager', 'lanes');
   const stopDir = join(dir, '.stopped');
   const trace = join(home, 'worker-trace');
+  const release = join(home, 'release-stop');
   const preload = join(home, 'offline-terminal.mjs');
   const cli = fileURLToPath(new URL('../dist/index.js', import.meta.url));
   const env = { HOME: home, USERPROFILE: home, TERM: 'xterm' };
@@ -24,13 +29,24 @@ test('retrying a locally stopped lane after storage repair excludes it from the 
   writeFileSync(join(dir, 'b.json'), b);
   writeFileSync(join(dir, 'copy.json'), a);
   writeFileSync(preload, `
-    import { appendFileSync } from 'node:fs';
+    import { appendFileSync, existsSync, promises as fs } from 'node:fs';
+    import { setTimeout as delay } from 'node:timers/promises';
+    if (${mode === 'inflight'}) {
+      const mkdir = fs.mkdir;
+      fs.mkdir = async (path, options) => {
+        if (String(path).startsWith(${JSON.stringify(stopDir + sep)})) {
+          process.stdout.write('fixture-stop-held\\n');
+          while (!existsSync(${JSON.stringify(release)})) await delay(15);
+        }
+        return mkdir(path, options);
+      };
+    }
     import { Lane } from ${JSON.stringify(new URL('../dist/lane.js', import.meta.url).href)};
     Lane.prototype.start = function () { appendFileSync(${JSON.stringify(trace)}, 'start:' + this.id + '\\n'); };
     Lane.prototype.kill = function () { appendFileSync(${JSON.stringify(trace)}, 'stop:' + this.id + '\\n'); };
     process.stdin.isTTY = true;
     process.stdin.setRawMode = enabled => {
-      if (enabled) process.stdout.write('fixture-raw-ready\\n');
+      process.stdout.write(enabled ? 'fixture-raw-ready\\n' : 'fixture-raw-off\\n');
       return process.stdin;
     };
     process.stdin.ref ??= () => process.stdin;
@@ -49,7 +65,7 @@ test('retrying a locally stopped lane after storage repair excludes it from the 
     child.stderr.on('data', chunk => { stderr += chunk; });
     async function seen(value, from = 0) {
       for (let i = 0; i < 200 && !output.slice(from).includes(value) && child.exitCode === null; i++) await delay(20);
-      assert.ok(output.slice(from).includes(value), JSON.stringify({ value, output: output.slice(from).slice(-1700), stderr }));
+      assert.ok(output.slice(from).includes(value), JSON.stringify({ value, exitCode: child.exitCode, rawOff: output.includes('fixture-raw-off'), output: output.slice(from).slice(-1700), stderr }));
     }
     await seen('fixture-raw-ready');
     return {
@@ -74,6 +90,19 @@ test('retrying a locally stopped lane after storage repair excludes it from the 
   try {
     const app = await terminal();
     await app.seen('Restored 2 lane(s) from disk');
+    if (mode === 'inflight') {
+      await app.command('kill --id a', 'fixture-stop-held');
+      await app.command('quit', 'Unsaved stop for 1 lane.');
+      assert.equal(existsSync(stopDir), false);
+      assert.equal(readFileSync(join(dir, 'a.json'), 'utf8'), a);
+      writeFileSync(release, '');
+      await app.seen('Killed a');
+      assert.equal(existsSync(join(dir, 'a.json')), false);
+      assert.equal(readFileSync(join(dir, 'b.json'), 'utf8'), b);
+      await app.command('quit');
+      await app.exit();
+      return;
+    }
     // Storage goes wrong after the session opened. A regular file blocks mkdir
     // regardless of the OS user running the test (unlike chmod under root).
     writeFileSync(stopDir, 'temporarily blocked');
@@ -81,6 +110,22 @@ test('retrying a locally stopped lane after storage repair excludes it from the 
     await app.command('kill --id a', 'Could not save the stop');
     assert.equal(readFileSync(join(dir, 'a.json'), 'utf8'), a);
     assert.equal(readFileSync(trace, 'utf8'), 'start:a\nstart:b\nstop:a\n');
+    await app.command(mode === 'discard' ? 'exit' : 'quit', 'Unsaved stop for 1 lane.');
+    assert.equal(readFileSync(join(dir, 'b.json'), 'utf8'), b);
+    if (mode === 'discard') {
+      await app.command('exit --discard');
+      await app.exit();
+      assert.equal(readFileSync(join(dir, 'a.json'), 'utf8'), a);
+      assert.equal(readFileSync(join(dir, 'copy.json'), 'utf8'), a);
+      assert.equal(readFileSync(stopDir, 'utf8'), 'temporarily blocked');
+      rmSync(stopDir);
+      const restarted = await terminal();
+      await restarted.seen('Restored 2 lane(s) from disk');
+      assert.equal(readFileSync(trace, 'utf8'), 'start:a\nstart:b\nstop:a\nstop:b\nstart:a\nstart:b\n');
+      await restarted.command('exit');
+      await restarted.exit();
+      return;
+    }
     rmSync(stopDir);
     // In-process restore must not restart the locally stopped lane.
     await app.command('restore', 'Restored 0 lane(s) from disk');
@@ -112,4 +157,4 @@ test('retrying a locally stopped lane after storage repair excludes it from the 
   } finally {
     t.after(() => rmSync(home, { recursive: true, force: true }));
   }
-});
+}

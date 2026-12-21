@@ -204,6 +204,12 @@ export class LaneManager extends EventEmitter {
     return true;
   }
 
+  getUnsavedStopCount(): number {
+    // Both a failed marker and one still in flight can leave a saved lane
+    // eligible for restore. Only the confirmed write clears the entry.
+    return this.pendingStops.size;
+  }
+
   async retrySavedStop(id: string): Promise<boolean> {
     if (!this.pendingStops.has(id)) return false;
     let attempt = this.pendingStops.get(id);
