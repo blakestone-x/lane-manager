@@ -13,6 +13,7 @@ test('terminal reports send and bridge outcomes, retries restarts, and retains r
   const home = mkdtempSync(join(tmpdir(), 'lm-send-outcomes-'));
   const preload = join(home, 'offline-terminal.mjs');
   const trace = join(home, 'sent.txt');
+  const starts = join(home, 'attempted-starts.txt');
   const rejected = join(home, 'rejected.txt');
   const closeSignal = join(home, 'allow-offline-exit');
   const turnSignal = join(home, 'finish-offline-turn');
@@ -31,6 +32,7 @@ test('terminal reports send and bridge outcomes, retries restarts, and retains r
     let paneAttempts = 0;
     let slashAttempts = 0;
     ClaudeSession.prototype.start = function () {
+      appendFileSync(${JSON.stringify(starts)}, 'start\\n');
       if (rejectNextStart) {
         rejectNextStart = false;
         throw new Error('synthetic internal launch detail');
@@ -69,7 +71,7 @@ test('terminal reports send and bridge outcomes, retries restarts, and retains r
           } });
         }, 120);
       }
-      if (message === 'controlled turn fixture') {
+      if (message === 'controlled turn fixture' || message === 'first held fixture') {
         this.fixtureBusy = true;
         const finishTurn = setInterval(() => {
           if (!existsSync(${JSON.stringify(turnSignal)})) return;
@@ -289,6 +291,45 @@ test('terminal reports send and bridge outcomes, retries restarts, and retains r
 
   // Opening the command bar explicitly still runs the same local command.
   await command('status', 'tokens: in=');
+  assert.equal(readFileSync(trace, 'utf8'), expectedTrace);
+  // An explicit pause also holds work locally when the session has exited.
+  from = await command('send source stop fixture', 'Sent to source');
+  await seen('error:1', from);
+  expectedTrace += 'stop fixture\n';
+  await command('pause source', 'Paused source');
+  const beforePauseSend = readFileSync(starts, 'utf8');
+  from = await command('send source wait for resume fixture', 'Queued for source');
+  assert.equal(readFileSync(starts, 'utf8'), beforePauseSend, 'Sending while paused restarted an exited session');
+  assert.equal(readFileSync(trace, 'utf8'), expectedTrace);
+  await seen('paused:1', from);
+  await command('quit', '1 input still queued.');
+  await command('resume source', 'Resumed source');
+  assert.equal(readFileSync(starts, 'utf8'), beforePauseSend + 'start\n');
+  expectedTrace += 'wait for resume fixture\n';
+  assert.equal(readFileSync(trace, 'utf8'), expectedTrace);
+
+  // An explicitly attempted restart can fail; sending again must not reopen
+  // the paused gate or overtake input already waiting for the next resume.
+  from = await command('send source stop before restart fixture', 'Sent to source');
+  await seen('error:1', from);
+  expectedTrace += 'stop before restart fixture\n';
+  await command('pause source', 'Paused source');
+  const beforeFailedResume = readFileSync(starts, 'utf8');
+  await command('send source first held fixture', 'Queued for source');
+  from = await command('resume source', 'Could not resume the lane');
+  await seen('error:1', from);
+  await command('send source second held fixture', 'Queued for source');
+  assert.equal(readFileSync(starts, 'utf8'), beforeFailedResume + 'start\n');
+  assert.equal(readFileSync(trace, 'utf8'), expectedTrace);
+  await command('quit', '2 inputs still queued.');
+  await command('resume source', 'Resumed source');
+  assert.equal(readFileSync(starts, 'utf8'), beforeFailedResume + 'start\nstart\n');
+  expectedTrace += 'first held fixture\n';
+  assert.equal(readFileSync(trace, 'utf8'), expectedTrace);
+  writeFileSync(turnSignal + '.tmp', 'ok');
+  renameSync(turnSignal + '.tmp', turnSignal);
+  expectedTrace += 'second held fixture\n';
+  for (let i = 0; i < 100 && readFileSync(trace, 'utf8') !== expectedTrace; i++) await delay(20);
   assert.equal(readFileSync(trace, 'utf8'), expectedTrace);
   await command('quit');
   assert.deepEqual(await Promise.race([closed, delay(2500, null, { ref: false })]), [0, null], stderr);

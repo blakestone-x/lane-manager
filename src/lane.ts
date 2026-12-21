@@ -178,7 +178,7 @@ export class Lane extends EventEmitter {
       }
 
       case 'ready':
-        this.setStatus('idle');
+        this.setStatus(this.paused ? 'paused' : 'idle');
         this.flushPending();
         return;
       case 'assistant_text':
@@ -263,6 +263,13 @@ export class Lane extends EventEmitter {
     if (this.status === 'killed') return 'failed';
     this.addMessage({ role: 'user', content: userInput, timestamp: Date.now() });
 
+    // Pausing keeps the queue local even after the worker exits. Only an
+    // explicit resume may try to restart a paused lane.
+    if (this.paused) {
+      this.pendingInputs.push({ text: userInput });
+      return 'queued';
+    }
+
     if (!this.session) {
       const pending: PendingInput = { text: userInput };
       this.pendingInputs.push(pending);
@@ -279,7 +286,7 @@ export class Lane extends EventEmitter {
       return pending.outcome ?? 'queued';
     }
 
-    if (this.pendingInputs.length > 0 || !this.session.isReady() || this.session.isRunning() || this.paused) {
+    if (this.pendingInputs.length > 0 || !this.session.isReady() || this.session.isRunning()) {
       const pending: PendingInput = { text: userInput };
       this.pendingInputs.push(pending);
       // An earlier rejection may have left the session idle with queued work.
@@ -332,9 +339,17 @@ export class Lane extends EventEmitter {
   }
 
   resume(): void {
+    const wasPaused = this.paused;
     this.paused = false;
     if (!this.session) {
-      this.restart();
+      try {
+        this.restart();
+      } catch (error) {
+        // The failed launch is visible, but it did not release the pause
+        // or give later sends permission to restart the session.
+        this.paused = wasPaused;
+        throw error;
+      }
       return;
     }
     if (this.status === 'paused') {
