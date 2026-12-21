@@ -273,6 +273,12 @@ on the same lane.
 A resumed lane can still show **running** until its interrupted turn
 finishes. If a turn reports an error while the lane is paused, the pane
 keeps the turn diagnostic, but the queue remains paused until you resume.
+If the session stream ends unexpectedly without reporting a result or a
+reader error for the current turn, the transcript marks that interruption.
+Lane Manager does not resend the in-flight input; check the history before
+deciding whether to send it again. Inputs still in the local queue are
+unchanged. The notice does not prove whether the worker received, acted on,
+or completed the interrupted input.
 
 Run `npm run build && node --test scripts/test-focus.mjs` after installing dependencies.
 Verified on Linux with lane startup, pause and resume stubbed out. This checks

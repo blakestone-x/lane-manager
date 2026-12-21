@@ -238,6 +238,22 @@ export class Lane extends EventEmitter {
           });
         }
         return;
+      case 'stream_end':
+        this.session = null;
+        // The reader already reported a thrown error. Intentional shutdown
+        // needs no new transcript entry or failed-turn status.
+        if (e.reason !== 'eof' || this.status === 'killed') return;
+        this.setStatus('error', 'Claude session stream ended');
+        if (e.pendingTurn) {
+          // Local admission did not prove worker receipt or a completed turn.
+          // Only inputs still in the lane queue are eligible for dispatch.
+          this.addMessage({
+            role: 'system',
+            content: 'Session ended before this turn finished. Lane Manager did not resend the input.',
+            timestamp: Date.now(),
+          });
+        }
+        return;
       case 'exit':
         if (this.status !== 'killed') {
           this.setStatus('error', `claude exited (code=${e.code ?? 'null'})`);

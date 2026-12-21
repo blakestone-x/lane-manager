@@ -36,6 +36,7 @@ export type ClaudeSessionEvent =
   | { type: 'turn_complete'; usage: TokenUsage; durationMs: number; error?: string }
   | { type: 'stderr'; line: string }
   | { type: 'exit'; code: number | null; signal: NodeJS.Signals | null }
+  | { type: 'stream_end'; reason: 'eof' | 'error' | 'shutdown'; pendingTurn: boolean }
   | { type: 'error'; message: string };
 
 type InnerEvent = ClaudeSessionEvent;
@@ -49,7 +50,6 @@ export class ClaudeSession extends EventEmitter {
   private inputClosed = false;
   private ready = false;
   private closed = false;
-  private exitEmitted = false;
   private pendingTurn = false;
 
   constructor(options: ClaudeSessionOptions) {
@@ -149,28 +149,30 @@ export class ClaudeSession extends EventEmitter {
   }
 
   private async readLoop(q: Query): Promise<void> {
+    let readerFailed = false;
     try {
       for await (const msg of q) {
         this.handleMessage(msg);
       }
     } catch (err: any) {
-      if (!this.closed) {
+      readerFailed = true;
+      if (!this.closed && !this.inputClosed) {
         this.emitSafe({ type: 'error', message: err?.message ?? String(err) });
       }
     } finally {
-      this.markClosed();
+      // An SDK iterator ending does not supply a subprocess exit code.
+      this.markClosed(this.inputClosed ? 'shutdown' : readerFailed ? 'error' : 'eof');
     }
   }
 
-  private markClosed(): void {
+  private markClosed(reason: 'eof' | 'error' | 'shutdown'): void {
+    if (this.closed) return;
+    const pendingTurn = this.pendingTurn;
     this.closed = true;
     this.ready = false;
     this.pendingTurn = false;
     this.endInput();
-    if (!this.exitEmitted) {
-      this.exitEmitted = true;
-      this.emitSafe({ type: 'exit', code: 0, signal: null });
-    }
+    this.emitSafe({ type: 'stream_end', reason, pendingTurn });
   }
 
   private handleMessage(msg: SDKMessage): void {
