@@ -22,6 +22,8 @@ export class LaneManager extends EventEmitter {
   private pendingStops = new Map<string, Promise<void> | null>();
   private activeLaneId: string | null = null;
   private failedSaves = new Set<string>();
+  private saving = new Map<Lane, Promise<void>>();
+  private quitSaveCheck?: Promise<{ failed: number; pending: number }>;
 
   constructor(options: LaneManagerOptions = {}) {
     super();
@@ -97,11 +99,37 @@ export class LaneManager extends EventEmitter {
     this.emit('lanes-changed');
   }
 
-  private persistLane(lane: Lane): void {
-    void saveLane(lane.toPersisted()).then(
+  private persistLane(lane: Lane): Promise<void> {
+    const attempt = saveLane(lane.toPersisted()).then(
       () => this.setSaveFailed(lane, false),
       () => this.setSaveFailed(lane, true),
     );
+    this.saving.set(lane, attempt);
+    const finish = () => {
+      if (this.saving.get(lane) === attempt) this.saving.delete(lane);
+    };
+    void attempt.then(finish, finish);
+    return attempt;
+  }
+
+  // Only explicit graceful quit waits for local saves. Retry a failed
+  // snapshot without sending (or interrupting) anything in its session.
+  async checkSavesForQuit(): Promise<{ failed: number; pending: number }> {
+    if (this.quitSaveCheck) return this.quitSaveCheck;
+    const check = async () => {
+      await Promise.all(this.saving.values());
+      const failed = [...this.lanes.values()].filter(lane => this.failedSaves.has(lane.id));
+      await Promise.all(failed.map(lane => this.persistLane(lane)));
+      // New activity may have queued a save while the previous one settled.
+      // Don't claim a clean quit while that new write is still running.
+      return { failed: this.failedSaves.size, pending: this.saving.size };
+    };
+    this.quitSaveCheck = check();
+    try {
+      return await this.quitSaveCheck;
+    } finally {
+      this.quitSaveCheck = undefined;
+    }
   }
 
   private setSaveFailed(lane: Lane, failed: boolean): void {

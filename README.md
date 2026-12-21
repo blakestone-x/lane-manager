@@ -212,7 +212,7 @@ absolute path for future restores.
 | `/templates` | List your lane templates |
 | `/restore` | Restore all saved lanes |
 | `/help` | Show help |
-| `/quit [--discard]` or `/exit [--discard]` | Shut down all lanes and exit; require `--discard` if inputs are still queued |
+| `/quit [--discard]` or `/exit [--discard]` | Shut down all lanes and exit; require `--discard` if inputs are still queued or history cannot be saved |
 
 In the command bar, put double quotes around a working directory with spaces:
 `/new docs "~/My Projects/docs"` or `/new docs "C:\Work Files\Docs" --model sonnet`.
@@ -291,9 +291,12 @@ Lane Manager writes each update to a temporary file before replacing the
 saved lane. If a write fails (for example, the disk fills up), the previous
 snapshot remains available to `lm --list` and restore. Changes since that
 snapshot may be lost. The terminal warns when a lane's latest autosave
-failed and clears that lane's warning after a later successful save. Check
-storage before exiting if the warning remains. Both commands ignore
-leftover `.tmp` files.
+failed and clears that lane's warning after a later successful save. Plain
+`/quit` and `/exit` wait for the current local saves and retry failed lanes
+without sending a message. If history still cannot be saved, the terminal
+stays open. Fix storage and retry, or use `--discard` to leave even if the
+saved copy is stale. This is not a checkpoint guarantee on Ctrl+C, OS
+signals or a crash. Listing and restore ignore leftover `.tmp` files.
 
 ### Stopping a lane across restarts
 

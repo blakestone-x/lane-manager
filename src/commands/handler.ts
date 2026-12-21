@@ -55,17 +55,35 @@ export async function handleCommand(
   }
 }
 
-function cmdQuit(command: 'quit' | 'exit', args: string[], manager: LaneManager): CommandResult {
+async function cmdQuit(command: 'quit' | 'exit', args: string[], manager: LaneManager): Promise<CommandResult> {
   if (args.length > 1 || (args.length === 1 && args[0] !== '--discard')) {
     return { ok: false, message: `Usage: /${command} [--discard]` };
   }
   if (args.length === 0) {
-    const count = manager.getQueuedInputCount();
-    if (count > 0) {
-      return {
+    const queued = (): CommandResult | null => {
+      const count = manager.getQueuedInputCount();
+      return count > 0 ? {
         ok: false,
         message: `${count} ${count === 1 ? 'input' : 'inputs'} still queued. Resume affected lanes or wait.\n` +
           `Use /${command} --discard to quit without sending them.`,
+      } : null;
+    };
+    const before = queued();
+    if (before) return before;
+    const saves = await manager.checkSavesForQuit();
+    const after = queued();
+    if (after) return after;
+    if (saves.failed > 0) {
+      return {
+        ok: false,
+        message: `Unsaved history in ${saves.failed} ${saves.failed === 1 ? 'lane' : 'lanes'}. Fix storage and retry /${command}.\n` +
+          `Use /${command} --discard to quit even if saved history is stale.`,
+      };
+    }
+    if (saves.pending > 0) {
+      return {
+        ok: false,
+        message: `Lane history is still saving. Wait and retry /${command}, or use /${command} --discard.`,
       };
     }
   }
@@ -331,7 +349,7 @@ Commands:
   /templates                       List lane templates (~/.lane-manager/templates.json)
   /restore                         Restore all saved lanes
   /help                            Show this help
-  /quit [--discard] (or /exit)     Exit; require --discard if inputs are still queued
+  /quit [--discard] (or /exit)     Exit; use --discard to skip queued inputs or unsaved history
 
 Lanes run with Claude Code's normal permission rules. --bypass starts a lane
 with --dangerously-skip-permissions semantics: no permission checks at all.
